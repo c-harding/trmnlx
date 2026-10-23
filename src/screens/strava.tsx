@@ -739,12 +739,16 @@ export default defineScreen({
   view({ device, inputs, now, telemetry, data }) {
     const activity = data.connected ? data.activity : undefined;
     const down = activity && descent(activity, data.profile);
+    // With its year if it isn't this year's, both in the device's time zone
+    const yearOf = (date: Date | number) =>
+      new Intl.DateTimeFormat("en-GB", { year: "numeric", timeZone: device.timeZone }).format(date);
     const when =
       activity &&
       new Intl.DateTimeFormat("en-GB", {
         weekday: "short",
         day: "numeric",
         month: "short",
+        ...(yearOf(activity.start) !== yearOf(now) && { year: "numeric" }),
         hour: "2-digit",
         minute: "2-digit",
         timeZone: device.timeZone,
