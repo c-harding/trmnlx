@@ -302,8 +302,8 @@ export interface Activity {
 }
 
 /**
- * Not connected; or the latest activities that aren't private, latest first (none if there are none
- * yet), and why they couldn't be fetched if they couldn't.
+ * Not connected; or a page of the activities that aren't private, latest first (none if there are
+ * none that far back), and why they couldn't be fetched if they couldn't.
  */
 export type StravaResult =
   { connected: false } | { connected: true; activities: Activity[]; error?: string };
@@ -319,57 +319,54 @@ interface ApiActivity {
   kudos_count: number;
   elev_high?: number;
   elev_low?: number;
-  private: boolean;
-  visibility?: string;
   map?: { summary_polyline?: string };
 }
 
-// How far back activities are fetched by default: enough for any `offset` up to 15, so screens
-// showing those share one request. Twice as many are asked for, as private ones are left out
-const DEFAULT_DEPTH = 16;
-// Strava's most per request
-const MAX_PER_PAGE = 200;
+// Activities per request (Strava allows up to 200): screens showing any on the same page share one
+// request, so any `offset` up to 49 shares the first
+const PER_PAGE = 50;
 
-/** The `depth` to ask loadStravaActivity for, for an activity `offset` back from the latest. */
-export const depthFor = (offset: number) => Math.max(DEFAULT_DEPTH, offset + 1);
+/** Strava's page (from 1) with the activity `offset` back from the latest, to load it from. */
+export const pageFor = (offset: number) => Math.floor(offset / PER_PAGE) + 1;
+
+/** The activity `offset` back from the latest, from its page (see pageFor), if there's one. */
+export const activityAt = (result: StravaResult, offset: number): Activity | undefined =>
+  result.connected ? result.activities[offset % PER_PAGE] : undefined;
 
 /**
- * The account's latest activities that aren't private (shown to everyone or followers), latest
- * first: at least `depth` of them if there are (see depthFor), one request for all screens asking
- * for the same depth.
+ * One page of the account's activities, latest first (see pageFor): only those shown to everyone or
+ * followers, as SCOPE leaves out private ones. Straight to the page, as Strava counts pages, not
+ * cursors.
  */
 export const loadStravaActivity = defineSource({
   name: "strava.activity",
   // `connection`: stravaConnection(), so a result from before connecting or disconnecting isn't used
-  params: paramsOf<{ account: string; depth: number; connection: number }>(),
-  async load({ account, depth }, _dependencies, previous): Promise<StravaResult> {
+  params: paramsOf<{ account: string; page: number; connection: number }>(),
+  async load({ account, page }, _dependencies, previous): Promise<StravaResult> {
     try {
       const token = await accessToken(account);
       if (!token) return { connected: false };
-      const perPage = Math.min(MAX_PER_PAGE, 2 * depth);
-      const res = await fetch(`${API_URL}/athlete/activities?per_page=${perPage}`, {
+      const res = await fetch(`${API_URL}/athlete/activities?per_page=${PER_PAGE}&page=${page}`, {
         headers: { Authorization: `Bearer ${token}`, "User-Agent": USER_AGENT },
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (!res.ok) throw new Error(`Strava answered ${res.status}`);
-      const activities = ((await res.json()) as ApiActivity[])
-        .filter((a) => !a.private && a.visibility !== "only_me")
-        .map((a) => ({
-          id: a.id,
-          name: a.name,
-          sportType: a.sport_type,
-          start: Date.parse(a.start_date),
-          distance: a.distance,
-          movingTime: a.moving_time,
-          elevationGain: a.total_elevation_gain,
-          kudos: a.kudos_count,
-          relief:
-            a.elev_high !== undefined && a.elev_low !== undefined
-              ? a.elev_high - a.elev_low
-              : undefined,
-          highest: a.elev_high,
-          polyline: a.map?.summary_polyline || undefined,
-        }));
+      const activities = ((await res.json()) as ApiActivity[]).map((a) => ({
+        id: a.id,
+        name: a.name,
+        sportType: a.sport_type,
+        start: Date.parse(a.start_date),
+        distance: a.distance,
+        movingTime: a.moving_time,
+        elevationGain: a.total_elevation_gain,
+        kudos: a.kudos_count,
+        relief:
+          a.elev_high !== undefined && a.elev_low !== undefined
+            ? a.elev_high - a.elev_low
+            : undefined,
+        highest: a.elev_high,
+        polyline: a.map?.summary_polyline || undefined,
+      }));
       return { connected: true, activities };
     } catch (error) {
       const message =
@@ -515,13 +512,13 @@ export const loadStravaRoute = defineSource({
       loadStravaActivity,
       {
         account: ({ params }) => params.account,
-        depth: ({ params }) => depthFor(params.offset),
+        page: ({ params }) => pageFor(params.offset),
         connection: ({ params }) => params.connection,
       },
     ],
   },
   async load({ offset, width, height }, { strava }): Promise<RouteMap | undefined> {
-    const activity = strava.connected ? strava.activities[offset] : undefined;
+    const activity = activityAt(strava, offset);
     if (!activity?.polyline) return undefined;
     const points = decodePolyline(activity.polyline);
     if (points.length < 2) return undefined;
@@ -713,13 +710,13 @@ export const loadStravaProfile = defineSource({
       loadStravaActivity,
       {
         account: ({ params }) => params.account,
-        depth: ({ params }) => depthFor(params.offset),
+        page: ({ params }) => pageFor(params.offset),
         connection: ({ params }) => params.connection,
       },
     ],
   },
   async load({ account, offset, connection }, { strava }): Promise<Profile | undefined> {
-    const activity = strava.connected ? strava.activities[offset] : undefined;
+    const activity = activityAt(strava, offset);
     if (!activity || !onContours(activity)) return undefined;
     try {
       return await loadStravaStreams({ account, id: activity.id, connection });

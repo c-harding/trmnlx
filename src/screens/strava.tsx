@@ -21,11 +21,12 @@ import { projection } from "../map-drawing.ts";
 import { HEIGHT, textWidth, WIDTH } from "../render.ts";
 import { batteryLines, type Telemetry } from "../telemetry.ts";
 import {
+  activityAt,
   type Activity,
-  depthFor,
   loadStravaActivity,
   loadStravaProfile,
   loadStravaRoute,
+  pageFor,
   prominence,
   type Profile,
   stravaConnection,
@@ -672,12 +673,12 @@ export default defineScreen({
   label: ({ inputs }) => (offsetOf(inputs) > 0 ? `${offsetOf(inputs)} back` : undefined),
 
   dependencies: {
-    // The device's own account, fetched as far back as the offset needs
+    // The device's own account: the page of activities with the one at the offset
     strava: [
       loadStravaActivity,
       {
         account: ({ device }) => device.username,
-        depth: ({ inputs }) => depthFor(offsetOf(inputs)),
+        page: ({ inputs }) => pageFor(offsetOf(inputs)),
         connection: () => stravaConnection(),
       },
     ],
@@ -706,7 +707,7 @@ export default defineScreen({
     strava.connected
       ? {
           connected: true as const,
-          activity: strava.activities[offsetOf(inputs)] as Activity | undefined,
+          activity: activityAt(strava, offsetOf(inputs)),
           error: strava.error,
           route,
           profile,

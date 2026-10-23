@@ -3,16 +3,18 @@ import { mock, test } from "node:test";
 import { projection } from "../src/map-drawing.ts";
 import {
   configureStrava,
+  activityAt,
   decodePolyline,
-  depthFor,
   loadStravaActivity,
   loadStravaStreams,
   onContours,
+  pageFor,
   prominence,
   routeView,
   readStravaApp,
   savedTokenStore,
   summitIndices,
+  type Activity,
   type StravaTokens,
 } from "../src/sources/strava.ts";
 
@@ -44,7 +46,7 @@ test("saved tokens: only complete ones count, and changes are written", () => {
   assert.deepEqual(written, [null]);
 });
 
-test("an expired access token is renewed, the new refresh token kept; private activities are skipped", async () => {
+test("an expired access token is renewed, the new refresh token kept; the page asked for", async () => {
   const tokens = new Map<string, StravaTokens | undefined>([
     ["kitchen", { accessToken: "old", refreshToken: "refresh-1", expiresAt: Date.now() - 1000 }],
   ]);
@@ -66,16 +68,6 @@ test("an expired access token is renewed, the new refresh token kept; private ac
     assert.equal(new Headers(init?.headers).get("Authorization"), "Bearer new");
     return Response.json([
       {
-        name: "Secret",
-        sport_type: "Run",
-        start_date: "2026-10-13T06:00:00Z",
-        distance: 1,
-        moving_time: 1,
-        total_elevation_gain: 0,
-        kudos_count: 0,
-        private: true,
-      },
-      {
         name: "Morning run",
         sport_type: "Run",
         start_date: "2026-10-12T06:00:00Z",
@@ -83,8 +75,6 @@ test("an expired access token is renewed, the new refresh token kept; private ac
         moving_time: 3000,
         total_elevation_gain: 80,
         kudos_count: 4,
-        private: false,
-        visibility: "everyone",
         map: { summary_polyline: "abc" },
       },
     ]);
@@ -92,7 +82,7 @@ test("an expired access token is renewed, the new refresh token kept; private ac
   try {
     const result = await loadStravaActivity({
       account: "kitchen",
-      depth: depthFor(0),
+      page: pageFor(814),
       connection: 0,
     });
     assert.ok(result.connected);
@@ -101,12 +91,12 @@ test("an expired access token is renewed, the new refresh token kept; private ac
       [["Morning run", "abc"]],
     );
     assert.equal(tokens.get("kitchen")?.refreshToken, "refresh-2");
-    // Twice the default depth (16), as private ones are left out
-    assert.match(requests[1], /per_page=32$/);
+    // Straight to the page with 800–849
+    assert.match(requests[1], /per_page=50&page=17$/);
     assert.equal(requests.length, 2);
     // Not connected: no request at all
     assert.deepEqual(
-      await loadStravaActivity({ account: "hallway", depth: depthFor(0), connection: 0 }),
+      await loadStravaActivity({ account: "hallway", page: pageFor(0), connection: 0 }),
       {
         connected: false,
       },
@@ -165,10 +155,23 @@ test("a route's view: centred on it, as far in as it fits with room around it", 
   );
 });
 
-test("an activity up to 15 back shares the default request; further back asks for more", () => {
-  assert.equal(depthFor(0), 16);
-  assert.equal(depthFor(15), 16);
-  assert.equal(depthFor(20), 21);
+test("an activity's page of 50, and its place on it", () => {
+  assert.equal(pageFor(0), 1);
+  assert.equal(pageFor(49), 1);
+  assert.equal(pageFor(50), 2);
+  assert.equal(pageFor(814), 17);
+  const page = (names: string[]) => ({
+    connected: true as const,
+    activities: names.map((name) => ({ name }) as Activity),
+  });
+  assert.equal(activityAt(page(["a", "b"]), 1)?.name, "b");
+  assert.equal(
+    activityAt(page(Array.from({ length: 50 }, (_, i) => `${800 + i}`)), 814)?.name,
+    "814",
+  );
+  // Not that far back, or not connected
+  assert.equal(activityAt(page(["a"]), 51), undefined);
+  assert.equal(activityAt({ connected: false }, 0), undefined);
 });
 
 test("a contour map for hikes, trail runs and alpine sports with 150 m of relief, or above 1000 m", () => {
