@@ -16,10 +16,9 @@ import {
 import { QrCode, qrSize } from "../components/qr-code.tsx";
 import { POWERED_BY_STRAVA, POWERED_BY_STRAVA_RATIO } from "../components/strava-logo.ts";
 import { plainEmoji, textSize } from "../components/type.ts";
-import { defineScreen } from "../define-screen.ts";
+import { defineScreen, isPortraitSize, type ScreenSize } from "../define-screen.ts";
 import { projection } from "../map-drawing.ts";
 import { textWidth } from "../render.ts";
-import { LANDSCAPE } from "../rotation.ts";
 import { batteryLines, type Telemetry } from "../telemetry.ts";
 import {
   activityAt,
@@ -42,14 +41,41 @@ const NOT_CONNECTED_TTL_SECONDS = 60;
 
 // Strava's "Powered by Strava" logo in the header, this high
 const LOGO_HEIGHT = 30;
-// Under the header: the route map on the left; on the right the sport, start and kudos, the stats
-// and the QR code
+// Under the header, in landscape: the route map on the left; on the right the details (the sport,
+// start and kudos, the stats, and the elevation profile beside the QR code). In portrait: the map
+// on top, the details under it, DETAILS_HEIGHT high: as high as they are with today's activities'
+// QR code (111 px: version 4, which holds any ID up to 28 digits; IDs of 8 digits or fewer would make
+// it 12 px smaller, leaving that much white below)
 const COLUMN_GAP = 20;
-const MAP_WIDTH = Math.round((LANDSCAPE.width - 2 * PADDING_X - COLUMN_GAP) / 2);
-const MAP_HEIGHT = LANDSCAPE.height - 2 * PADDING_Y - HEADER_HEIGHT - HEADER_GAP - 8;
-// The elevation profile, left of the QR code (about 120 px wide with "View on Strava" over it),
-// as high as the two (see ProfileChart)
-const PROFILE_WIDTH = LANDSCAPE.width - 2 * PADDING_X - COLUMN_GAP - MAP_WIDTH - 120 - 16;
+const DETAILS_HEIGHT = 366;
+// Between the details' rows (the sport and start, the stats' two rows, the profile and QR code): in
+// landscape, with what's left of the map's height between the stats and the QR code
+const DETAILS_GAP_LANDSCAPE = 20;
+// In portrait, the same everywhere, the details as high as they need (see DETAILS_HEIGHT)
+const DETAILS_GAP_PORTRAIT = 12;
+// Room for the QR code beside the elevation profile (about 120 px wide with "View on Strava" over
+// it), and between the two
+const QR_ROOM = 120 + 16;
+
+/**
+ * Where things go at a screen size: the map's size, the details' (beside the map, or under it in
+ * portrait), and the elevation profile's width, left of the QR code, as high as it (see ProfileChart).
+ */
+function layoutFor(size: ScreenSize) {
+  const { width, height } = size;
+  const content = width - 2 * PADDING_X;
+  // Below the header, and the space under it
+  const below = height - 2 * PADDING_Y - HEADER_HEIGHT - HEADER_GAP - 8;
+  const portrait = isPortraitSize(size);
+  const map = portrait
+    ? { width: content, height: below - COLUMN_GAP - DETAILS_HEIGHT }
+    : { width: Math.round((content - COLUMN_GAP) / 2), height: below };
+  const details = portrait
+    ? { width: content, height: DETAILS_HEIGHT }
+    : { width: content - COLUMN_GAP - map.width, height: below };
+  const detailsGap = portrait ? DETAILS_GAP_PORTRAIT : DETAILS_GAP_LANDSCAPE;
+  return { portrait, map, details, detailsGap, profileWidth: details.width - QR_ROOM };
+}
 // "View on Strava" over the QR code, this high; the code's modules this many pixels
 const VIEW_ROW = 20;
 const QR_MODULE = 3;
@@ -76,7 +102,7 @@ const LABEL_OVERFLOW = 5;
  * and its dots are one pixel wide, the same one (and a summit at either end has its tick on the
  * chart).
  */
-const tickAt = (x: number) => Math.min(Math.floor(x), PROFILE_WIDTH - 1) + 0.5;
+const tickAt = (x: number, chartWidth: number) => Math.min(Math.floor(x), chartWidth - 1) + 0.5;
 // Rows of labels above the chart have this much space under each (before the next, or the chart,
 // whose top line can have labels too), for such a tick under a label
 const ROW_GAP = 5;
@@ -132,14 +158,19 @@ const kilometres = (metres: number) => (metres / 1000).toFixed(metres < 9995 ? 2
 
 /**
  * The title's size: 32 px, or the largest smaller one that fits beside the header's right (the logo
- * if connected, and the battery), down to 25, where it's still cut off with "…" if need be.
+ * if it's there, and the battery), down to 25, where it's still cut off with "…" if need be.
  */
-function titleSize(title: string, connected: boolean, telemetry: Telemetry | undefined) {
+function titleSize(
+  title: string,
+  withLogo: boolean,
+  telemetry: Telemetry | undefined,
+  screenWidth: number,
+) {
   const right =
-    (connected ? Math.round(LOGO_HEIGHT * POWERED_BY_STRAVA_RATIO) + 16 : 0) +
+    (withLogo ? Math.round(LOGO_HEIGHT * POWERED_BY_STRAVA_RATIO) + 16 : 0) +
     Math.max(...batteryLines(telemetry).map((line) => textWidth(line, "TRMNL16", 16)));
   // The header's padding, and the title's margin before what's on the right
-  const room = LANDSCAPE.width - 2 * PADDING_X - 16 - right;
+  const room = screenWidth - 2 * PADDING_X - 16 - right;
   const text = plainEmoji(title);
   const width = (size: number) => textWidth(text, "Noto Sans", size, 700);
   const full = width(32);
@@ -196,13 +227,13 @@ const ThumbsUp = ({ size }: { size: number }) => (
  * The route on its map: the line black with a white edge, so it stands out from the roads, a ring
  * where it starts and a dot where it ends. Or why there's none (e.g. indoors).
  */
-function RouteMapView({ route }: { route: RouteMap | undefined }) {
-  const box = {
-    display: "flex",
-    position: "relative",
-    width: MAP_WIDTH,
-    height: MAP_HEIGHT,
-  } as const;
+function RouteMapView(props: {
+  route: RouteMap | undefined;
+  size: { width: number; height: number };
+}) {
+  const { route } = props;
+  const { width, height } = props.size;
+  const box = { display: "flex", position: "relative", width, height } as const;
   if (!route?.map.png) {
     // Framed, as there's no map to show where the space is
     return (
@@ -230,14 +261,14 @@ function RouteMapView({ route }: { route: RouteMap | undefined }) {
     <div style={box}>
       <img
         src={`data:image/png;base64,${route.map.png.toString("base64")}`}
-        width={MAP_WIDTH}
-        height={MAP_HEIGHT}
+        width={width}
+        height={height}
         style={{ position: "absolute", left: 0, top: 0 }}
       />
       <svg
-        width={MAP_WIDTH}
-        height={MAP_HEIGHT}
-        viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`}
+        width={width}
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
         style={{ position: "absolute", left: 0, top: 0 }}
       >
         <polyline
@@ -267,9 +298,8 @@ function RouteMapView({ route }: { route: RouteMap | undefined }) {
  * A summit's label, its name and `height`, as wide as the chart at most (reaching LABEL_OVERFLOW
  * past it either side): the name cut short, at a whole character, with "…" if needed.
  */
-function fitName(name: string, height: string) {
-  const fits = (text: string) =>
-    textWidth(text, "TRMNL12", 12) <= PROFILE_WIDTH + 2 * LABEL_OVERFLOW;
+function fitName(name: string, height: string, chartWidth: number) {
+  const fits = (text: string) => textWidth(text, "TRMNL12", 12) <= chartWidth + 2 * LABEL_OVERFLOW;
   if (fits(`${name} ${height}`)) return `${name} ${height}`;
   const chars = [...name];
   for (let n = chars.length - 1; n > 0; n--) {
@@ -286,12 +316,13 @@ function fitName(name: string, height: string) {
  * placed by layoutLabels: in the chart where they fit, otherwise on as few rows above it as needed
  * (at most MAX_ROWS), leaving out the least prominent summits' names until they fit.
  */
-function ProfileChart({ profile, height }: { profile: Profile; height: number }) {
+function ProfileChart(props: { profile: Profile; height: number; width: number }) {
+  const { profile, height, width: chartWidth } = props;
   const { distance, altitude } = profile;
   const highest = Math.max(...altitude);
   const lowest = Math.min(...altitude);
   const length = distance[distance.length - 1] || 1;
-  const x = (d: number) => (d / length) * PROFILE_WIDTH;
+  const x = (d: number) => (d / length) * chartWidth;
   const metres = (value: number) => `${Math.round(value).toLocaleString("en-GB")} m`;
   const lowAt = x(distance[altitude.indexOf(lowest)]);
   // The named summits, and the highest point even if it isn't named, from the lowest up: lower
@@ -304,9 +335,9 @@ function ProfileChart({ profile, height }: { profile: Profile; height: number })
   const labelsOf = (nameless: number[]) =>
     summits.map(({ index, name }) => {
       const height = metres(altitude[index]);
-      const text = name && !nameless.includes(index) ? fitName(name, height) : height;
+      const text = name && !nameless.includes(index) ? fitName(name, height, chartWidth) : height;
       const width = Math.ceil(textWidth(text, "TRMNL12", 12));
-      return { index, text, width, at: tickAt(x(distance[index])) };
+      return { index, text, width, at: tickAt(x(distance[index]), chartWidth) };
     });
   // The named summits, the least prominent (then the lowest) first: the first to lose their names
   const byProminence = summits
@@ -340,6 +371,7 @@ function ProfileChart({ profile, height }: { profile: Profile; height: number })
       g.points,
       rows,
       clearTicks,
+      chartWidth,
     );
     return labels && { ...g, labels };
   };
@@ -388,7 +420,7 @@ function ProfileChart({ profile, height }: { profile: Profile; height: number })
   })();
   const { rowsHeight, plotHeight, y, points, labels } = chosen ?? {
     ...geometry(2, 0),
-    labels: alternatingRows(labelsOf(byProminence), altitude),
+    labels: alternatingRows(labelsOf(byProminence), altitude, chartWidth),
   };
   const line = points.map((p) => `${Math.round(p.x * 10) / 10},${Math.round(p.y * 10) / 10}`);
 
@@ -396,13 +428,13 @@ function ProfileChart({ profile, height }: { profile: Profile; height: number })
     <div style={{ display: "flex", flexDirection: "column", ...textSize(12) }}>
       <div style={{ display: "flex", position: "relative", height: rowsHeight + plotHeight }}>
         <svg
-          width={PROFILE_WIDTH}
+          width={chartWidth}
           height={plotHeight}
-          viewBox={`0 0 ${PROFILE_WIDTH} ${plotHeight}`}
+          viewBox={`0 0 ${chartWidth} ${plotHeight}`}
           style={{ position: "absolute", left: 0, top: rowsHeight }}
         >
           <polygon
-            points={[`0,${plotHeight}`, ...line, `${PROFILE_WIDTH},${plotHeight}`].join(" ")}
+            points={[`0,${plotHeight}`, ...line, `${chartWidth},${plotHeight}`].join(" ")}
             fill="#aaa"
           />
           <polyline
@@ -418,13 +450,13 @@ function ProfileChart({ profile, height }: { profile: Profile; height: number })
             the profile, e.g. a wall at a summit at the end), fading upwards in two dots, with a
             short tick hanging from its label. Over the rows too, so not in the chart's svg */}
         <svg
-          width={PROFILE_WIDTH}
+          width={chartWidth}
           height={rowsHeight + plotHeight}
-          viewBox={`0 0 ${PROFILE_WIDTH} ${rowsHeight + plotHeight}`}
+          viewBox={`0 0 ${chartWidth} ${rowsHeight + plotHeight}`}
           style={{ position: "absolute", left: 0, top: 0 }}
         >
           {summits.map(({ index }) => {
-            const at = tickAt(x(distance[index]));
+            const at = tickAt(x(distance[index]), chartWidth);
             const bottom = rowsHeight + y(altitude[index]) - TICK_END;
             const short = rowsHeight + y(altitude[index]) - TICK_ROOM + 1;
             const label = labels.find((label) => label.index === index);
@@ -512,13 +544,13 @@ function ProfileChart({ profile, height }: { profile: Profile; height: number })
         <div
           style={{
             position: "absolute",
-            left: Math.min(Math.max(lowAt - LOW_LABEL / 2, 0), PROFILE_WIDTH - LOW_LABEL),
+            left: Math.min(Math.max(lowAt - LOW_LABEL / 2, 0), chartWidth - LOW_LABEL),
             width: LOW_LABEL,
             display: "flex",
             justifyContent:
               lowAt < LOW_LABEL / 2
                 ? "flex-start"
-                : lowAt > PROFILE_WIDTH - LOW_LABEL / 2
+                : lowAt > chartWidth - LOW_LABEL / 2
                   ? "flex-end"
                   : "center",
           }}
@@ -546,13 +578,14 @@ const LABEL_GAP = Math.ceil(textWidth("  ", "TRMNL12", 12));
  * reaches. Labels at least LABEL_GAP apart. The first combination where all fit, going back to an
  * earlier label's next place when a later one has none; undefined if there's none. With
  * `clearTicks`, no label in the way of another summit's tick up to its label (which would leave
- * that tick short, with dots). Boxes are from the top of the rows.
+ * that tick short, with dots). Boxes are from the top of the rows, in a chart `chartWidth` wide.
  */
 function layoutLabels<T extends { at: number; tickTop: number; width: number }>(
   labels: T[],
   points: { x: number; y: number }[],
   rows: number,
   clearTicks: boolean,
+  chartWidth: number,
 ): Placed<T>[] | undefined {
   const rowsHeight = rowsHeightOf(rows);
   const placed: Placed<T>[] = [];
@@ -589,7 +622,7 @@ function layoutLabels<T extends { at: number; tickTop: number; width: number }>(
   const placesOf = (label: T) => {
     const { at, tickTop, width } = label;
     const inside = (left: number) =>
-      Math.min(Math.max(left, -LABEL_OVERFLOW), PROFILE_WIDTH - width + LABEL_OVERFLOW);
+      Math.min(Math.max(left, -LABEL_OVERFLOW), chartWidth - width + LABEL_OVERFLOW);
     // Centred, starting at the summit, ending at it: the last two half an "m" (9 px wide, its ink
     // the middle 7) past it, so a label's first or last letter, e.g. the "m" of metres, is centred
     // on the tick
@@ -629,6 +662,7 @@ function layoutLabels<T extends { at: number; tickTop: number; width: number }>(
 function alternatingRows<T extends { index: number; at: number; width: number }>(
   summits: T[],
   altitude: number[],
+  chartWidth: number,
 ): Placed<T>[] {
   const byDistance = [...summits].sort((a, b) => a.index - b.index);
   const highest = Math.max(...byDistance.map(({ index }) => altitude[index]));
@@ -638,7 +672,7 @@ function alternatingRows<T extends { index: number; at: number; width: number }>
     box: {
       left: Math.min(
         Math.max(summit.at - summit.width / 2, -LABEL_OVERFLOW),
-        PROFILE_WIDTH - summit.width + LABEL_OVERFLOW,
+        chartWidth - summit.width + LABEL_OVERFLOW,
       ),
       top: ((k + first) % 2) * ROW_STEP,
     },
@@ -665,7 +699,6 @@ const Message = (props: { children: JSXNode }) => (
 const offsetOf = (inputs: { offset: number }) => Math.max(0, inputs.offset);
 
 export default defineScreen({
-  orientation: "landscape",
   inputs: {
     // Which activity: 0 the latest, 1 the one before, and so on (not counting private ones)
     offset: { type: "int", default: 0 },
@@ -697,8 +730,8 @@ export default defineScreen({
       {
         account: ({ device }) => device.username,
         offset: ({ inputs }) => offsetOf(inputs),
-        width: () => MAP_WIDTH,
-        height: () => MAP_HEIGHT,
+        width: ({ size }) => layoutFor(size).map.width,
+        height: ({ size }) => layoutFor(size).map.height,
         connection: () => stravaConnection(),
       },
     ],
@@ -739,7 +772,18 @@ export default defineScreen({
 
   ttl: ({ data }) => (data.connected ? TTL_SECONDS : NOT_CONNECTED_TTL_SECONDS),
 
-  view({ device, inputs, now, telemetry, data }) {
+  view({ device, size, inputs, now, telemetry, data }) {
+    const layout = layoutFor(size);
+    // Strava's "Powered by Strava" logo, which its brand guidelines ask for with its data: in the
+    // header, or in portrait right of the kudos
+    const logo = (
+      <img
+        src={POWERED_BY_STRAVA}
+        height={LOGO_HEIGHT}
+        width={Math.round(LOGO_HEIGHT * POWERED_BY_STRAVA_RATIO)}
+      />
+    );
+    const logoInHeader = data.connected && !layout.portrait;
     const activity = data.connected ? data.activity : undefined;
     const down = activity && descent(activity, data.profile);
     // With its year if it isn't this year's, both in the device's time zone
@@ -772,17 +816,10 @@ export default defineScreen({
       >
         <Header
           title={activity?.name ?? "Strava"}
-          fittedSize={titleSize(activity?.name ?? "Strava", data.connected, telemetry)}
+          fittedSize={titleSize(activity?.name ?? "Strava", logoInHeader, telemetry, size.width)}
         >
           <div style={{ display: "flex", alignItems: "center" }}>
-            {data.connected && (
-              <img
-                src={POWERED_BY_STRAVA}
-                height={LOGO_HEIGHT}
-                width={Math.round(LOGO_HEIGHT * POWERED_BY_STRAVA_RATIO)}
-                style={{ marginRight: 16 }}
-              />
-            )}
+            {logoInHeader && <div style={{ display: "flex", marginRight: 16 }}>{logo}</div>}
             <Battery telemetry={telemetry} />
           </div>
         </Header>
@@ -798,20 +835,26 @@ export default defineScreen({
           </Message>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", marginTop: 8 }}>
-            <div style={{ display: "flex", gap: COLUMN_GAP }}>
-              {/* The route on a map, on the left */}
-              <RouteMapView route={data.route} />
+            <div
+              style={{
+                display: "flex",
+                flexDirection: layout.portrait ? "column" : "row",
+                gap: COLUMN_GAP,
+              }}
+            >
+              {/* The route on a map, on the left (on top in portrait) */}
+              <RouteMapView route={data.route} size={layout.map} />
               {/* The stats, two by two, and the activity's QR code at the bottom right */}
               <div
                 style={{
                   display: "flex",
                   flexDirection: "column",
-                  justifyContent: "space-between",
-                  flex: 1,
-                  height: MAP_HEIGHT,
+                  justifyContent: layout.portrait ? "flex-start" : "space-between",
+                  ...(layout.portrait && { gap: layout.detailsGap }),
+                  ...layout.details,
                 }}
               >
-                <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: layout.detailsGap }}>
                   {/* The sport, with the kudos at its right if there are any (only "High intensity
                       interval training" is cut off with "…" next to them), then the start */}
                   <div style={{ display: "flex", flexDirection: "column" }}>
@@ -844,6 +887,11 @@ export default defineScreen({
                             {String(activity.kudos)}
                           </span>
                         </div>
+                      )}
+                      {/* In portrait, the logo: the header has less room for the title there. 28 px
+                          from the kudos (with the row's gap), so the two read as separate */}
+                      {layout.portrait && (
+                        <div style={{ display: "flex", flexShrink: 0, marginLeft: 16 }}>{logo}</div>
                       )}
                     </div>
                     <span style={{ ...textSize(16) }}>{when}</span>
@@ -888,6 +936,7 @@ export default defineScreen({
                     <ProfileChart
                       profile={data.profile}
                       height={VIEW_ROW + qrSize(activityUrl(activity), QR_MODULE)}
+                      width={layout.profileWidth}
                     />
                   ) : (
                     <div />
