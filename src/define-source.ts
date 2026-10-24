@@ -13,6 +13,56 @@
 // A slow source can declare `staleUntil`: an expired result is then still shown until then while
 // the next one loads in the background, and `warm` loads one ahead of need (see screen.ts) once
 // there's none that can be shown.
+//
+// Within withFreshData (a device's "refresh now"), results that expire are loaded again unless
+// they're recent, and waited for; those kept until restart (e.g. a station's lookup) stay.
+import { AsyncLocalStorage } from "node:async_hooks";
+
+// Within withFreshData: results loaded before `after` (ms since the epoch) count as expired, and
+// are waited for until `deadline`; `timedOut` once one wasn't
+const freshData = new AsyncLocalStorage<{ after: number; deadline: number; timedOut: boolean }>();
+// "Refresh now" reloads results older than this, so pressing it twice doesn't load everything twice
+const FRESH_MIN_AGE_MS = 30_000;
+// How long "refresh now" waits for its results, well within the firmware's 15 s timeout; after that
+// it shows the results it had, while the new ones go on loading into the cache
+const FRESH_TIMEOUT_MS = 10_000;
+
+/**
+ * Runs `fn` with the sources it calls loading their results again (see above), and says whether
+ * any took too long, so the caller can ask again soon.
+ */
+export async function withFreshData<T>(fn: () => Promise<T>) {
+  const now = Date.now();
+  const store = {
+    after: now - FRESH_MIN_AGE_MS,
+    deadline: now + FRESH_TIMEOUT_MS,
+    timedOut: false,
+  };
+  const value = await freshData.run(store, fn);
+  return { value, timedOut: store.timedOut };
+}
+
+/** A promise's result, or undefined once `deadline` (ms since the epoch) has passed; never rejects. */
+async function settledBy<T>(
+  promise: Promise<T>,
+  deadline: number,
+): Promise<{ value: T } | { error: unknown } | undefined> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), Math.max(0, deadline - Date.now()));
+  });
+  try {
+    return await Promise.race([
+      promise.then(
+        (value) => ({ value }),
+        (error: unknown) => ({ error }),
+      ),
+      timeout,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** A data source: called with one parameters object. */
 export interface Source<P, T> {
@@ -177,6 +227,8 @@ interface CacheEntry<T> {
   result?: { value: T };
   /** When the result expires (ms since the epoch); Infinity keeps it until restart, 0 while loading */
   expiresAt: number;
+  /** When the result was loaded (ms since the epoch), for withFreshData */
+  loadedAt?: number;
   /** A load in progress: requests arriving meanwhile wait for it, and get its result's expiry */
   pending?: Promise<Loaded<T>>;
 }
@@ -251,18 +303,25 @@ export function defineSource<P, T, const D extends AnyDependencies = {}>(definit
     params: P,
     previous: { value: T } | undefined,
     previousExpiresAt = 0,
+    previousLoadedAt?: number,
   ): Promise<Loaded<T>> {
     try {
       const dependencies = await resolveDependencies<D, { params: P }>(definition.dependencies, {
         params,
       });
       const value = await definition.load(params, dependencies, previous?.value);
-      const expiresAt = Date.now() + maxAgeOf(value);
-      cache.set(key, { result: { value }, expiresAt });
+      const loadedAt = Date.now();
+      const expiresAt = loadedAt + maxAgeOf(value);
+      cache.set(key, { result: { value }, expiresAt, loadedAt });
       return { value, expiresAt };
     } catch (error) {
       // Nothing new cached: the previous result stays as it was, and a later request tries again
-      if (previous) cache.set(key, { result: previous, expiresAt: previousExpiresAt });
+      if (previous)
+        cache.set(key, {
+          result: previous,
+          expiresAt: previousExpiresAt,
+          loadedAt: previousLoadedAt,
+        });
       else cache.delete(key);
       throw error;
     }
@@ -270,8 +329,13 @@ export function defineSource<P, T, const D extends AnyDependencies = {}>(definit
 
   /** Loads the next result while requests are answered from the cache, or wait for it if there's none. */
   function refreshInBackground(key: string, params: P, entry: CacheEntry<T> | undefined) {
-    const pending = refresh(key, params, entry?.result, entry?.expiresAt);
-    cache.set(key, { result: entry?.result, expiresAt: entry?.expiresAt ?? 0, pending });
+    const pending = refresh(key, params, entry?.result, entry?.expiresAt, entry?.loadedAt);
+    cache.set(key, {
+      result: entry?.result,
+      expiresAt: entry?.expiresAt ?? 0,
+      loadedAt: entry?.loadedAt,
+      pending,
+    });
     // Nobody may wait for it: log a failure instead of leaving it unhandled
     pending.catch((error) =>
       console.error(`Refreshing ${definition.name} in the background failed:`, error),
@@ -291,6 +355,40 @@ export function defineSource<P, T, const D extends AnyDependencies = {}>(definit
     const key = keyOf(params);
     const entry = cache.get(key);
     const now = Date.now();
+    const fresh = freshData.getStore();
+    if (
+      entry?.result &&
+      fresh !== undefined &&
+      entry.expiresAt !== Infinity &&
+      (entry.loadedAt ?? 0) < fresh.after
+    ) {
+      // "Refresh now": wait for a new result (or the one already loading), keeping this one if that
+      // fails or takes too long
+      const { result } = entry;
+      let pending = entry.pending;
+      if (!pending) {
+        pending = refresh(key, params, result, entry.expiresAt, entry.loadedAt);
+        cache.set(key, { ...entry, pending });
+      }
+      const settled = await settledBy(loaded(pending), fresh.deadline);
+      if (settled && "value" in settled) return settled.value;
+      if (!settled) {
+        // Still loading, into the cache: the caller asks again soon (see withFreshData)
+        console.error(`Reloading ${definition.name} took too long, showing the previous result`);
+        fresh.timedOut = true;
+        return { value: result.value, expiresAt: entry.expiresAt, stale: false };
+      }
+      console.error(
+        `Reloading ${definition.name} failed, showing the previous result:`,
+        settled.error,
+      );
+      // Stale only once expired: nothing loads in the background to replace it
+      return {
+        value: result.value,
+        expiresAt: entry.expiresAt,
+        stale: Date.now() >= entry.expiresAt,
+      };
+    }
     if (entry?.result && now < entry.expiresAt) {
       // About to expire: load the next result in the background, but answer from the cache
       if (!entry.pending && entry.expiresAt - now < refreshAheadOf(entry.result.value))

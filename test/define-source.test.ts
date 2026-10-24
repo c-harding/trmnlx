@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
-import { canonicalKey, defineSource, paramsOf } from "../src/define-source.ts";
+import { canonicalKey, defineSource, paramsOf, withFreshData } from "../src/define-source.ts";
 
 // A clock the tests move by hand
 let clock = 0;
@@ -233,4 +233,91 @@ test("withExpiry: fresh while refreshing ahead, and the new expiry for a request
   const [a, b] = await Promise.all([source.withExpiry({ n: 1 }), source.withExpiry({ n: 1 })]);
   assert.deepEqual(a, { value: { n: 3 }, expiresAt: clock + 1000, stale: false });
   assert.deepEqual(b, a);
+});
+
+test("withFreshData loads a result again unless it's recent", async () => {
+  const { source, loads } = counting({ maxAge: 10 * 60_000 }, () => 1);
+  await source({ n: 1 });
+  clock += 10_000;
+  await withFreshData(() => source({ n: 1 }));
+  assert.equal(loads(), 1);
+  clock += 30_000;
+  await withFreshData(() => source({ n: 1 }));
+  assert.equal(loads(), 2);
+  // Outside it, the new result is cached as usual
+  await source({ n: 1 });
+  assert.equal(loads(), 2);
+});
+
+test("withFreshData keeps results that never expire", async () => {
+  const { source, loads } = counting({ maxAge: Infinity }, () => 1);
+  await source({ n: 1 });
+  clock += 10 ** 9;
+  await withFreshData(() => source({ n: 1 }));
+  assert.equal(loads(), 1);
+});
+
+test("withFreshData waits for the new result rather than showing a stale one", async () => {
+  let n = 0;
+  const start = clock;
+  const { source } = counting({ maxAge: 1000, staleUntil: () => start + 10 ** 6 }, () => ++n);
+  await source({ n: 1 });
+  clock += 60_000;
+  assert.equal((await withFreshData(() => source({ n: 1 }))).value, 2);
+});
+
+test("withFreshData shows the previous result if loading again fails", async () => {
+  let fail = false;
+  const { source } = counting({ maxAge: 10 * 60_000 }, () => {
+    if (fail) throw new Error("boom");
+    return 1;
+  });
+  await source({ n: 1 });
+  clock += 60_000;
+  fail = true;
+  const realError = console.error;
+  console.error = () => {};
+  try {
+    assert.equal((await withFreshData(() => source({ n: 1 }))).value, 1);
+    // Still valid, so not stale: nothing replaces it in the background
+    assert.equal((await withFreshData(() => source.withExpiry({ n: 1 }))).value.stale, false);
+    clock += 10 * 60_000;
+    assert.equal((await withFreshData(() => source.withExpiry({ n: 1 }))).value.stale, true);
+  } finally {
+    console.error = realError;
+  }
+});
+
+test("withFreshData shows the previous result if loading again takes over 10 s, and says so", async () => {
+  let slow = false;
+  let finish: (value: number) => void = () => {};
+  const source = defineSource({
+    name: "test",
+    params: paramsOf<{ n: number }>(),
+    async load() {
+      if (!slow) return 1;
+      // 10 s pass before the result comes
+      clock += 10_001;
+      return new Promise<number>((resolve) => (finish = resolve));
+    },
+    maxAge: 10 * 60_000,
+  });
+  await source({ n: 1 });
+  clock += 60_000;
+  slow = true;
+  const realError = console.error;
+  console.error = () => {};
+  try {
+    assert.deepEqual(await withFreshData(() => source({ n: 1 })), { value: 1, timedOut: true });
+  } finally {
+    console.error = realError;
+  }
+  // It goes on loading into the cache
+  finish(2);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(await source({ n: 1 }), 2);
+  // Without a timeout, it says so
+  slow = false;
+  clock += 60_000;
+  assert.deepEqual(await withFreshData(() => source({ n: 1 })), { value: 1, timedOut: false });
 });
