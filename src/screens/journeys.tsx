@@ -1,17 +1,17 @@
 // The next connections on one to four routes (see journey-routes.ts for how they're written): one
-// route fills the screen; more go side by side in panels (see columnsFor). A route written with
-// "+ " before it gets a column of its own (see MARK).
+// route fills the screen; more go in panels, side by side (see columnsFor), or in portrait one under the
+// other. A route written with "+ " before it gets more room (see MARK).
 import type { JSXNode } from "satori/jsx";
 import { BatteryAndClock, ellipsis, Header, PADDING_X, PADDING_Y } from "../components/header.tsx";
 import { JourneyList } from "../components/journeys.tsx";
 import { textSize } from "../components/type.ts";
-import { defineScreen } from "../define-screen.ts";
+import { defineScreen, isPortraitSize } from "../define-screen.ts";
 import { parseRoute, parseRules, routeTitle, type Route, type Rule } from "../journey-routes.ts";
 import { loadJourneys, TRANSITOUS_CREDITS, type JourneysResult } from "../sources/transitous.ts";
 import { untilNextMinute } from "../time.ts";
 
-// Before a route: with three routes, it gets a column of its own (see columnsFor). Not "*", which
-// YAML reads as an alias
+// Before a route: it gets more room, twice as high as the others in portrait, a column of its own in
+// landscape with three routes (see columnsFor). Not "*", which YAML reads as an alias
 const MARK = /^\+\s*/;
 
 /**
@@ -44,10 +44,10 @@ const RULE = "2px solid #000";
 const MAX_ROUTES = 4;
 
 /**
- * Which routes go in which column, top to bottom, the columns always as wide as each other: two
- * side by side; three as two stacked and one alone, the marked one (see MARK; the last if none is):
- * on the left if it's the first route, otherwise on the right, the others stacked in their order;
- * four as two by two.
+ * In landscape, which routes go in which column, top to bottom, the columns always as wide as each
+ * other: two side by side; three as two stacked and one alone, the marked one (see MARK; the last
+ * if none is): on the left if it's the first route, otherwise on the right, the others stacked in
+ * their order; four as two by two.
  */
 export function columnsFor(count: number, marked: number): number[][] {
   if (count === 2) return [[0], [1]];
@@ -69,10 +69,12 @@ function Panel(props: {
   now: Date;
   count: number;
   timeZone: string;
+  /** Its share of its column's height, against the others' */
+  grow: number;
 }) {
-  const { title, route, rules, result, now, count, timeZone } = props;
+  const { title, route, rules, result, now, count, timeZone, grow } = props;
   return (
-    <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
+    <div style={{ display: "flex", flexDirection: "column", flex: grow, minHeight: 0 }}>
       <div
         style={{
           display: "flex",
@@ -99,10 +101,9 @@ function Panel(props: {
 }
 
 export default defineScreen({
-  orientation: "landscape",
   inputs: {
     // One route per line (see journey-routes.ts), up to four, placed column by column (see
-    // columnsFor); "+ " before one gives it a column of its own (see MARK)
+    // columnsFor), or in portrait one under the other; "+ " before one gives it more room (see MARK)
     routes: {
       type: "list",
       default: ["München Hbf -> Berlin Ost"],
@@ -159,9 +160,11 @@ export default defineScreen({
   /** Valid until the clock changes. */
   ttl: ({ now }) => untilNextMinute(now),
 
-  view({ device, inputs, now, telemetry, data }) {
+  view({ device, size, inputs, now, telemetry, data }) {
     const { timeZone } = device;
     const routes = data.routes;
+    // In portrait: compact connections (one line per ride), and the panels one under the other
+    const portrait = isPortraitSize(size);
 
     const page = (header: string, body: JSXNode) => (
       <div
@@ -198,6 +201,7 @@ export default defineScreen({
             count={inputs.count}
             timeZone={timeZone}
             size="large"
+            compact={portrait}
           />
         ) : (
           <div
@@ -219,7 +223,7 @@ export default defineScreen({
     const start = routes[0].route.stops[0].name;
     const sameStart = routes.every(({ route }) => route.stops[0].name === start);
     const panel = (i: number) => {
-      const { route, result } = routes[i];
+      const { route, result, large } = routes[i];
       const title = sameStart ? `→ ${routeTitle(route.stops.slice(1))}` : routeTitle(route.stops);
       return (
         <Panel
@@ -230,17 +234,25 @@ export default defineScreen({
           now={now}
           count={inputs.count}
           timeZone={timeZone}
+          // In portrait, the marked route twice as high as the others (see MARK)
+          grow={portrait && large ? 2 : 1}
         />
       );
     };
-    const column = (indexes: number[], last: boolean) => (
+    // A column of panels, a rule between them: on the left (a rule on its right), on the right, or
+    // in portrait the only one
+    const column = (indexes: number[], side: "left" | "right" | "only") => (
       <div
         style={{
           display: "flex",
           flexDirection: "column",
           flex: 1,
           minWidth: 0,
-          ...(last ? { paddingLeft: 14 } : { paddingRight: 14, borderRight: RULE }),
+          ...(side === "left"
+            ? { paddingRight: 14, borderRight: RULE }
+            : side === "right"
+              ? { paddingLeft: 14 }
+              : {}),
         }}
       >
         {indexes.flatMap((index, i) => [
@@ -255,10 +267,15 @@ export default defineScreen({
     return page(
       sameStart ? start : "Connections",
       <div style={{ display: "flex", flex: 1, minHeight: 0, marginTop: 4 }}>
-        {columnsFor(
-          routes.length,
-          routes.findIndex(({ large }) => large),
-        ).map((indexes, i, columns) => column(indexes, i === columns.length - 1))}
+        {portrait
+          ? column(
+              routes.map((_route, i) => i),
+              "only",
+            )
+          : columnsFor(
+              routes.length,
+              routes.findIndex(({ large }) => large),
+            ).map((indexes, i) => column(indexes, i === 0 ? "left" : "right"))}
       </div>,
     );
   },

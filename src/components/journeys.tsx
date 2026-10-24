@@ -21,6 +21,7 @@ const SIZES = {
   // differ (the rides always do); a narrow panel has no room for them
   // `direct`: the one line of a direct connection
   // `compact`: a connection with changes as one line per ride (as direct ones), so they're all short
+  // (JourneyList's `compact` can ask for it anyway, e.g. in portrait)
   large: {
     times: 21,
     direct: 21,
@@ -237,16 +238,18 @@ function RideRow(props: {
 
 /**
  * One connection: departure → arrival, duration and changes, then its rides; a direct one on one
- * line, and in compact sizes one line per ride.
+ * line, and when `compact` one line per ride.
  */
 function JourneyBlock({
   journey,
   timeZone,
   size,
+  compact,
 }: {
   journey: Journey;
   timeZone: string;
   size: JourneySize;
+  compact: boolean;
 }) {
   const sizes = SIZES[size];
   const first = journey.legs[0];
@@ -263,7 +266,7 @@ function JourneyBlock({
     borderBottom: "1px solid #000",
   } as const;
   // Direct, or compact: one line per ride, the duration on the last
-  if (journey.legs.length === 1 || sizes.compact) {
+  if (journey.legs.length === 1 || compact) {
     return (
       <div style={block}>
         {journey.legs.map((leg, i) => {
@@ -356,8 +359,11 @@ export function JourneyList(props: {
   count: number;
   timeZone: string;
   size: JourneySize;
+  /** A connection with changes as one line per ride (default: as the size has it, see SIZES) */
+  compact?: boolean;
 }) {
   const { route, rules, result, now, count, timeZone, size } = props;
+  const compact = props.compact ?? SIZES[size].compact;
   // The search is cached for a few minutes, so leave out journeys that have left since
   const upcoming = (result.journeys ?? []).filter((j) => j.departure >= now.getTime() - 30_000);
   const journeys = worthShowing(upcoming, route, result, rules).slice(0, count);
@@ -390,7 +396,7 @@ export function JourneyList(props: {
       }}
     >
       {journeys.map((journey, i) => (
-        <JourneyBlock journey={journey} timeZone={timeZone} size={size} />
+        <JourneyBlock journey={journey} timeZone={timeZone} size={size} compact={compact} />
       ))}
     </div>
   );

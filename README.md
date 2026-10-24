@@ -285,7 +285,7 @@ Transitous' modes: `BUS`, `COACH`, `TRAM`, `METRO` (the S-Bahn), `SUBWAY`, `REGI
 
 ### `journeys`
 
-The next connections on one to four routes, from Transitous: one route fills the screen, two are side by side, three are two on the left and one on the right, four are two by two.
+The next connections on one to four routes, from Transitous: one route fills the screen, two are side by side, three are two on the left and one on the right, four are two by two. In portrait, they're one under the other, and connections with changes take one line per ride.
 
 | Input    | Type   | Default                     | Meaning                                                                                                                             |
 | -------- | ------ | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
@@ -293,7 +293,7 @@ The next connections on one to four routes, from Transitous: one route fills the
 | `rules`  | string | `deny:longdistance`         | Which transport counts on every route (see rules below): by default no long-distance trains or coaches, as with a Deutschlandticket |
 | `count`  | int    | `8`                         | At most this many connections per route, as many as fit                                                                             |
 
-**Routes**: stops separated by `->`, from, any via stops in order, to, as Transitous names them: `Marienplatz -> München Hbf`. A stop in brackets is searched but left out of titles: `Marienplatz -> (Raubling) -> Innsbruck Hbf` shows "Marienplatz → Innsbruck Hbf". With three routes, one written with `+ ` before it gets a column of its own: on the left if it's the first route, otherwise on the right, the others stacked beside it (the columns stay as wide as each other). Without one, the last has the column to itself. Only the first `+` counts.
+**Routes**: stops separated by `->`, from, any via stops in order, to, as Transitous names them: `Marienplatz -> München Hbf`. A stop in brackets is searched but left out of titles: `Marienplatz -> (Raubling) -> Innsbruck Hbf` shows "Marienplatz → Innsbruck Hbf". A route written with `+ ` before it gets more room: in portrait, twice as high as the others; in landscape with three routes, a column of its own (on the left if it's the first route, otherwise on the right, the others stacked beside it; the columns stay as wide as each other). Without one, the last of three has the column to itself. Only the first `+` counts (the others get a warning when the server starts).
 
 **Rules**: `allow:<mode>` and `deny:<mode>`, separated by commas or spaces, with a Transitous mode (`bus`, `tram`, `subway` for the U-Bahn, `metro` for the S-Bahn, `regional_rail`, `highspeed_rail`, …) or a group (`longdistance`: high-speed, long-distance and night trains and coaches; `regional`; `local`). The `rules` input applies everywhere; a stretch written `-[rules]>` instead of `->` adds its own, and the last rule mentioning a mode decides (without one, it's allowed). E.g. `Marienplatz -> (Raubling) -> (Kufstein) -[allow:longdistance]> Innsbruck Hbf` allows Railjets from Kufstein, but not from Munich. A via stop can matter: see [`journeys`](ARCHITECTURE.md#screens) for why `(Raubling)` is there.
 
