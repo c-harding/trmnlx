@@ -49,6 +49,7 @@ test("a screen's credits can depend on what it shows", async () => {
   const render = (drawn: boolean) =>
     screen.render({
       device: { username: "x", timeZone: "UTC" },
+      size: { width: 800, height: 480 },
       now,
       telemetry: undefined,
       inputs: { drawn },

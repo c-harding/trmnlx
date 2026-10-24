@@ -24,6 +24,7 @@ export const Paired = () => (
 );
 
 export default defineScreen({
+  orientation: "landscape",
   /** It never changes: devices wake at their refreshRate, and the browser page doesn't refetch it. */
   ttl: () => Infinity,
   view: Paired,

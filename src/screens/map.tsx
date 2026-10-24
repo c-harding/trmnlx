@@ -3,15 +3,16 @@
 // sources/map.ts), so showing it costs no more than any other screen, and it never changes by itself.
 import { Header, HEADER_HEIGHT_WITHOUT_RULE, PADDING_X, PADDING_Y } from "../components/header.tsx";
 import { defineScreen } from "../define-screen.ts";
-import { HEIGHT, WIDTH } from "../render.ts";
+import { LANDSCAPE } from "../rotation.ts";
 import { loadMap } from "../sources/map.ts";
 import { textSize } from "../components/type.ts";
 
 // The header as on the other screens (without battery, clock or rule), with the same padding; the map
 // goes edge to edge below it, from where the rule would be
-const MAP_HEIGHT = HEIGHT - PADDING_Y - HEADER_HEIGHT_WITHOUT_RULE;
+const MAP_HEIGHT = LANDSCAPE.height - PADDING_Y - HEADER_HEIGHT_WITHOUT_RULE;
 
 export default defineScreen({
+  orientation: "landscape",
   inputs: {
     // Shown above the map
     title: { type: "string", default: "München" },
@@ -32,7 +33,7 @@ export default defineScreen({
         lat: Math.min(85, Math.max(-85, inputs.lat)),
         lon: inputs.lon,
         zoom: Math.min(20, Math.max(1, inputs.zoom)),
-        width: WIDTH,
+        width: LANDSCAPE.width,
         height: MAP_HEIGHT,
       }),
     ],
@@ -59,8 +60,8 @@ export default defineScreen({
         style={{
           display: "flex",
           flexDirection: "column",
-          width: WIDTH,
-          height: HEIGHT,
+          width: LANDSCAPE.width,
+          height: LANDSCAPE.height,
           background: "#fff",
           fontFamily: "Noto Sans",
         }}
@@ -96,7 +97,7 @@ export default defineScreen({
         {data.png ? (
           <img
             src={`data:image/png;base64,${data.png.toString("base64")}`}
-            width={WIDTH}
+            width={LANDSCAPE.width}
             height={MAP_HEIGHT}
           />
         ) : (

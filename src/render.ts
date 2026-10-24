@@ -3,16 +3,15 @@ import opentype from "opentype.js";
 import type { JSXNode } from "satori/jsx";
 import satori, { type Font, type FontWeight } from "satori";
 import sharp from "sharp";
-import { fourGrayPng, MAX_SCREEN_BYTES } from "./four-grays.ts";
+import { fourGrayPng } from "./four-grays.ts";
+import { MAX_SCREEN_BYTES } from "./panel.ts";
 import { encodePng1Bit } from "./png1bit.ts";
+import { sizeFor, turnPixels, type Rotation } from "./rotation.ts";
 
 // Screens are rendered one at a time and rarely, so sharp's cache and thread pool only cost
 // memory: without them the process used about 65 MB less, for about 3 ms more per render.
 sharp.cache(false);
 sharp.concurrency(1);
-
-export const WIDTH = 800;
-export const HEIGHT = 480;
 
 // Noto Sans for text of 32 px and more (scripts/build copies assets/fonts next to the server).
 // Satori takes a character the font lacks from the next font listed that has it: so Noto Sans
@@ -80,8 +79,12 @@ export function textWidth(text: string, family: string, size: number, weight: Fo
 }
 
 /**
- * Renders a layout to a PNG the display can show, 800 × 480. The firmware picks its display mode
- * from the bit depth:
+ * Renders a layout to a PNG the display can show, 800 × 480. The layout is drawn at the size for
+ * `rotation` (see sizeFor), then turned back `turns` quarter turns, so it shows the right way up on
+ * a device hung that way: the server rather than the firmware turns it, as the firmware's own
+ * portrait mode (for a 480 × 800 image) turns it one way on some boards and the other on others.
+ * Without `turns`, it's turned as far as `rotation`; the browser's preview asks for less, to show it
+ * upright. The firmware picks its display mode from the bit depth:
  * - 4 colours (2 bits per pixel, palette): 4-gray mode, always a full refresh, which flashes. The
  *   firmware maps the palette colours to gray itself;
  * - 2 colours (1 bit per pixel, grayscale): black and white, with a fast partial refresh unless
@@ -89,17 +92,26 @@ export function textWidth(text: string, family: string, size: number, weight: Fo
  *   Anti-aliased edges are thresholded, so nothing in between survives. Not a palette PNG, which
  *   the firmware would show inverted (see png1bit.ts).
  */
-export async function renderPng(layout: JSXNode, { colors = 4 }: { colors?: 2 | 4 } = {}) {
-  const svg = await satori(layout, { width: WIDTH, height: HEIGHT, fonts });
+export async function renderPng(
+  layout: JSXNode,
+  {
+    colors = 4,
+    rotation = 0,
+    turns = rotation,
+  }: { colors?: 2 | 4; rotation?: Rotation; turns?: number } = {},
+) {
+  const svg = await satori(layout, { ...sizeFor(rotation), fonts });
   const image = sharp(Buffer.from(svg)).grayscale();
+  // A device turned clockwise needs its image turned counter-clockwise (see turnPixels)
   if (colors === 2) {
     const { data, info } = await image
       .threshold(128)
       .extractChannel(0)
       .raw()
       .toBuffer({ resolveWithObject: true });
-    return encodePng1Bit(data, info.width, info.height);
+    const turned = turnPixels(data, info.width, info.height, turns);
+    return encodePng1Bit(turned.pixels, turned.width, turned.height);
   }
   // (A 1-bit image can't get that large: 48,000 bytes uncompressed)
-  return fourGrayPng(image, { maxBytes: MAX_SCREEN_BYTES });
+  return fourGrayPng(image, { maxBytes: MAX_SCREEN_BYTES, turns });
 }

@@ -11,6 +11,7 @@ import {
   type PlaylistEntry,
   type ScreenInputs,
 } from "./playlists.ts";
+import type { Rotation } from "./rotation.ts";
 import { screens } from "./screen.ts";
 
 const DEVICES_FILE = new URL("./devices.yaml", import.meta.url);
@@ -42,6 +43,8 @@ export interface Device {
   defaultScreen: PlaylistEntry;
   temperatureProfile: TemperatureProfile | undefined;
   fullRefresh: boolean;
+  /** Which way up it hangs to start with (see rotation.ts), in quarter turns clockwise */
+  rotation: Rotation;
 }
 
 function fail(message: string): never {
@@ -134,6 +137,9 @@ function loadConfig(): { devices: Device[]; stravaApp: StravaApp | undefined } {
     if (device.fullRefresh !== undefined && typeof device.fullRefresh !== "boolean") {
       fail(`${where}.fullRefresh must be true or false`);
     }
+    if (device.rotation !== undefined && ![0, 90, 180, 270].includes(device.rotation)) {
+      fail(`${where}.rotation must be 0, 90, 180 or 270 (degrees clockwise)`);
+    }
     if (usernames.has(device.username)) fail(`${where}.username ${device.username} is used twice`);
     usernames.add(device.username);
     const mac = device.mac.toUpperCase();
@@ -160,6 +166,7 @@ function loadConfig(): { devices: Device[]; stravaApp: StravaApp | undefined } {
       // Partial refreshes leave traces of earlier screens on the DIY kit (see ARCHITECTURE.md), so
       // full refreshes are the default until that's understood
       fullRefresh: device.fullRefresh ?? true,
+      rotation: ((device.rotation ?? 0) / 90) as Rotation,
     };
   });
   return { devices, stravaApp };

@@ -7,6 +7,7 @@ import { loadConnections, loadDepartures } from "../sources/mvg.ts";
 import { untilNextMinute } from "../time.ts";
 
 export default defineScreen({
+  orientation: "landscape",
   inputs: {
     // The station's name as MVG spells it
     station: { type: "string", default: "München Hbf" },

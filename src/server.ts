@@ -25,7 +25,14 @@ import {
 } from "./device-state.ts";
 import type { MapView } from "./map-drawing.ts";
 import type { PlaylistEntry } from "./playlists.ts";
-import { renderDeviceScreen, screens, warmAtWindowChanges, warmDeviceScreens } from "./screen.ts";
+import { rotate, rotationOf, turnedSinceCheckIn } from "./rotation.ts";
+import {
+  renderDeviceScreen,
+  screens,
+  screenSize,
+  warmAtWindowChanges,
+  warmDeviceScreens,
+} from "./screen.ts";
 import { loadMap, removeUnusedMaps } from "./sources/map.ts";
 import { configureStrava, savedTokenStore, stravaRoutes } from "./sources/strava.ts";
 import { checkLogin, endSession, sessionDevice, startSession } from "./session.ts";
@@ -59,14 +66,22 @@ configureStrava(
 
 // Saved maps of views no longer in devices.yaml, or drawn in an older style, take up space for nothing.
 // The views in use: what every entry's of every playlist (and default screen's) render would ask the
-// map source for
+// map source for, in landscape and portrait (the screen page can turn a device either way)
 const mapViews = devices.flatMap((device) =>
   [...device.playlists.flatMap((playlist) => playlist.entries), device.defaultScreen].flatMap(
     (entry) =>
-      screens[entry.screen]
-        .calls({ device, now: new Date(), telemetry: undefined, inputs: entry.inputs })
-        .filter((call) => call.source === loadMap)
-        .map((call) => call.params as MapView),
+      ([0, 1] as const).flatMap((rotation) =>
+        screens[entry.screen]
+          .calls({
+            device,
+            size: screenSize(screens[entry.screen], rotation),
+            now: new Date(),
+            telemetry: undefined,
+            inputs: entry.inputs,
+          })
+          .filter((call) => call.source === loadMap)
+          .map((call) => call.params as MapView),
+      ),
   ),
 );
 removeUnusedMaps(mapViews).catch((error) => console.error("Removing unused maps failed:", error));
@@ -114,6 +129,8 @@ function playlistStatus(device: Device): PlaylistStatus {
       ...new Set(playlist.entries.filter((_entry, i) => !applying.includes(i)).map(entryName)),
     ],
     checkIn,
+    rotation: rotationOf(device),
+    turned: turnedSinceCheckIn(device),
     now: new Date(),
     timeZone: device.timeZone,
   };
@@ -152,6 +169,20 @@ app.post("/refresh", async (req, res) => {
   res.redirect(303, "/");
 });
 
+// Turn the device a quarter turn, left (step -1) or right (1), for when it's hung another way up;
+// the device shows it from its next check-in
+app.post("/rotate", express.urlencoded({ extended: false, limit: "4kb" }), (req, res) => {
+  const device = sessionDevice(req);
+  if (!device) return res.redirect(303, "/login");
+  const step = Number(req.body?.step);
+  if (step === 1 || step === -1) {
+    rotate(device, step);
+    // Maps, for one, are drawn at the new size
+    warmDeviceScreens(device);
+  }
+  res.redirect(303, "/");
+});
+
 // Switch the device to another of its playlists; the device shows it from its next check-in
 app.post("/playlist", express.urlencoded({ extended: false, limit: "4kb" }), (req, res) => {
   const device = sessionDevice(req);
@@ -173,7 +204,8 @@ app.get("/screen.png", async (req, res) => {
   warmDeviceScreens(device);
   // Before rendering too, so it describes the same entry even if another request moves on meanwhile
   const status = playlistStatus(device);
-  const rendered = await renderDeviceScreen(device);
+  // The right way up, as someone in front of the device sees it
+  const rendered = await renderDeviceScreen(device, { upright: true });
   const { png, credits } = rendered;
   // After a Refresh that took too long, the new data has likely loaded by then
   const ttl = refreshesPending.delete(device.mac)

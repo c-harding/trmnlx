@@ -11,10 +11,16 @@ import { readDevConfig } from "./dev-config.ts";
 import { CREDITS_SCRIPT, creditsHtml } from "./credits.ts";
 import { DEVICE_DEFAULTS, playlistPage } from "./dev-playlist.ts";
 import { LOADING_MARK, loadingMarkCss } from "./loading-mark.ts";
+import { ROTATION_NAMES, type Rotation } from "./rotation.ts";
 import { renderScreen, screens } from "./screen.ts";
 import { configureStrava, readStravaApp, savedTokenStore, stravaRoutes } from "./sources/strava.ts";
 import { StateFile } from "./state-file.ts";
 import { parse } from "yaml";
+
+// Which way up the device hangs (see rotation.ts)
+const ROTATION_OPTIONS = ROTATION_NAMES.map(
+  (name, rotation) => `<option value="${rotation}">${name}</option>`,
+).join("");
 
 const port = Number(process.env.DEV_PORT ?? 7778);
 // The project's devices.yaml, next to .dev/ where the dev server is built
@@ -87,11 +93,11 @@ body { display: flex; flex-direction: column; }
 #load-button > span { grid-area: 1 / 1; }
 #load-button .load { font-weight: bold; }
 #load-button:not(.changed) .load, #load-button.changed .reload { visibility: hidden; }
-#preview-area { flex: 0 1000 min(482px, 60vw); min-height: min(482px, 60vw, 50%); display: flex; container-type: size; overflow: hidden; padding: 0 8px 8px; }
+#preview-area { --w: 800; --h: 480; flex: 0 1000 min(var(--h) * 1px + 2px, 100vw * var(--h) / var(--w)); min-height: min(var(--h) * 1px + 2px, 100vw * var(--h) / var(--w), 50%); display: flex; container-type: size; overflow: hidden; padding: 0 8px 8px; }
 /* At native size, it wants the preview's whole height, taking it from the controls down to half the
    page as before, and scrolls beyond that. Otherwise the preview fits by its size, so the area
    doesn't scroll: rounding a fractional height can make it a pixel too high (overflow: hidden) */
-#preview-area:has(.native) { flex-basis: 482px; min-height: min(482px, 50%); overflow: auto; }
+#preview-area:has(.native) { flex-basis: calc(var(--h) * 1px + 2px); min-height: min(var(--h) * 1px + 2px, 50%); overflow: auto; }
 /* The rendered screen's credits, under the preview */
 #credits { flex: none; margin: 0; padding: 0 8px 8px; }
 </style>
@@ -113,6 +119,8 @@ body { display: flex; flex-direction: column; }
 <p><label>Time zone <input name="timeZone" value="${DEVICE_DEFAULTS.timeZone}"></label></p>
 <p><label>Location <input name="lat" type="number" step="any" value="${DEVICE_DEFAULTS.lat}" aria-label="Latitude"></label>
 <input name="lon" type="number" step="any" value="${DEVICE_DEFAULTS.lon}" aria-label="Longitude"> (lat, lon; empty: none)</p>
+<p><label>Rotation <select name="rotation">${ROTATION_OPTIONS}</select></label>
+<label><input type="checkbox" name="sent"> As sent to the device</label> (otherwise the right way up)</p>
 </details>
 <details>
 <summary>Sent by the device (/api/display headers)</summary>
@@ -131,8 +139,8 @@ body { display: flex; flex-direction: column; }
    puts it at the bottom, like align-items: flex-end, but when it's too high for the area (at native
    size) the margin becomes 0 and it overflows downwards, where it can be scrolled to, rather than
    upwards out of reach. While a render runs, it shows TRMNL's mark (see loading-mark.ts) */
-#preview { display: grid; grid-template: 1fr / 1fr; flex: none; margin-top: auto; width: min(802px, 100cqw, 100cqh * 5 / 3); aspect-ratio: 5 / 3; box-sizing: border-box; border: 1px solid; background: #fff; cursor: zoom-in; }
-#preview.native { width: 802px; cursor: zoom-out; }
+#preview { display: grid; grid-template: 1fr / 1fr; flex: none; margin-top: auto; width: min(var(--w) * 1px + 2px, 100cqw, 100cqh * var(--w) / var(--h)); aspect-ratio: var(--w) / var(--h); box-sizing: border-box; border: 1px solid; background: #fff; cursor: zoom-in; }
+#preview.native { width: calc(var(--w) * 1px + 2px); cursor: zoom-out; }
 #preview img { display: block; width: 100%; height: 100%; }
 /* Before the first image (no src yet): nothing, rather than the browser's broken-image icon */
 #preview img:not([src]) { visibility: hidden; }
@@ -146,7 +154,13 @@ const select = document.getElementById("screen-select");
 const inputsBox = document.getElementById("screen-inputs");
 const img = document.getElementById("screen");
 const preview = document.getElementById("preview");
+const previewArea = document.getElementById("preview-area");
 preview.addEventListener("click", () => preview.classList.toggle("native"));
+// The preview takes each image's shape: 480 × 800 for a portrait layout the right way up
+img.addEventListener("load", () => {
+  previewArea.style.setProperty("--w", img.naturalWidth);
+  previewArea.style.setProperty("--h", img.naturalHeight);
+});
 ${CREDITS_SCRIPT}
 const info = document.getElementById("info");
 
@@ -504,7 +518,15 @@ app.get("/render", async (req, res) => {
     throw error;
   }
 
-  const result = await renderScreen(screen, { device, now, telemetry, inputs });
+  const rotation = Number(q.rotation);
+  const result = await renderScreen(screen, {
+    device,
+    now,
+    telemetry,
+    inputs,
+    rotation: [1, 2, 3].includes(rotation) ? (rotation as Rotation) : 0,
+    upright: q.sent !== "on",
+  });
   res
     .type("png")
     .set({

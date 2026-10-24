@@ -7,6 +7,7 @@ import { loadDepartures, TRANSITOUS_CREDITS } from "../sources/transitous.ts";
 import { untilNextMinute } from "../time.ts";
 
 export default defineScreen({
+  orientation: "landscape",
   inputs: {
     // The stop as Transitous names it (it searches, so "Innsbruck Hbf" finds Innsbruck Hauptbahnhof)
     station: { type: "string", default: "Innsbruck Hbf" },

@@ -69,6 +69,7 @@ function Panel(props: {
 }
 
 export default defineScreen({
+  orientation: "landscape",
   inputs: {
     // One route per line (see journey-routes.ts), up to four, placed column by column (see COLUMNS)
     routes: {

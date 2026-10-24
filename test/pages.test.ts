@@ -12,13 +12,19 @@ const status = {
   position: 2,
   count: 3,
   otherTimes: ["departures"],
+  rotation: 0 as const,
+  turned: false,
   now: new Date("2026-10-12T10:00:00Z"),
   timeZone: "Europe/Berlin",
 };
-const caption = (checkIn: { shown: number | undefined; next: string } | undefined) =>
+const caption = (
+  checkIn: { shown: number | undefined; next: string } | undefined,
+  turned = false,
+) =>
   statusText({
     ...status,
     checkIn: checkIn && { shown: checkIn.shown, next: new Date(checkIn.next) },
+    turned,
   }).caption;
 
 test("the screen page says which entry is showing, among those that apply now", () => {
@@ -74,6 +80,11 @@ test("otherwise it says when the device will pick it up", () => {
     "Preview (will be applied when device comes online):",
   );
   assert.equal(caption(undefined), "Preview (will be applied when device comes online):");
+  // The same entry, but turned since: it still shows it the old way up
+  assert.equal(
+    caption({ shown: 1, next: "2026-10-12T10:05:00Z" }, true),
+    "Preview (will be applied at 12:05):",
+  );
 });
 
 test("a playlist can be chosen when there's another to switch to", () => {
@@ -117,6 +128,27 @@ test("the page has the device's buttons' moves: First, Prev, Next, and Refresh o
     html,
     /<span id="moves"><button formaction="\/first">First<\/button> <button formaction="\/previous">Prev<\/button> <button>Next<\/button><\/span> <button formaction="\/refresh">Refresh<\/button>/,
   );
+});
+
+test("the preview takes the shape of how the device hangs, which the page can turn either way", () => {
+  const landscape = screenPage("kitchen", { ...status, checkIn: undefined });
+  assert.match(landscape, /--w: 800; --h: 480;/);
+  assert.match(landscape, /<img id="screen" width="800" height="480"/);
+  assert.match(
+    landscape,
+    /<form method="post" action="\/rotate"><p><span id="orientation">landscape<\/span> /,
+  );
+  const portrait = screenPage("kitchen", { ...status, checkIn: undefined, rotation: 3 });
+  assert.match(portrait, /--w: 480; --h: 800;/);
+  assert.match(portrait, /<img id="screen" width="480" height="800"/);
+  assert.match(portrait, /<span id="orientation">portrait, turned left<\/span>/);
+  // Sent with each image too, as another tab may turn it
+  assert.equal(
+    statusText({ ...status, checkIn: undefined, rotation: 1 }).orientation,
+    "portrait, turned right",
+  );
+  assert.match(portrait, /<button name="step" value="-1">Rotate left<\/button>/);
+  assert.match(portrait, /<button name="step" value="1">Rotate right<\/button>/);
 });
 
 test("credits are linked under the preview, escaped", () => {

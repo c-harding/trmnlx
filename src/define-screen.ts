@@ -16,6 +16,7 @@ import {
   type CheckedDependencies,
   type ResolvedDependencies,
 } from "./define-source.ts";
+import type { Orientation } from "./rotation.ts";
 import { SAFETY_SECONDS } from "./time.ts";
 import type { Telemetry } from "./telemetry.ts";
 
@@ -51,9 +52,19 @@ export interface ScreenDevice {
   location?: { lat: number; lon: number };
 }
 
+/** The size a screen is laid out at (px): 800 × 480, or 480 × 800 in portrait (see `orientation`). */
+export interface ScreenSize {
+  width: number;
+  height: number;
+}
+
+/** Whether a screen is laid out in portrait, taller than wide: how it picks its layout. */
+export const isPortraitSize = ({ width, height }: ScreenSize) => height > width;
+
 /** What every part of a screen gets, and the context for its dependencies' params */
 export interface ScreenProps<I extends InputDefinitions> {
   device: ScreenDevice;
+  size: ScreenSize;
   now: Date;
   telemetry: Telemetry | undefined;
   inputs: InputValues<I>;
@@ -80,6 +91,11 @@ interface CommonDefinition<I extends InputDefinitions, D> {
   inputs?: I;
   /** 2 (black and white) or 4 grays (default) */
   colors?: 2 | 4;
+  /**
+   * Laid out only one way: "landscape" (`size` always 800 × 480) or "portrait" (480 × 800), shown
+   * sideways on a device hung the other way. Without it, both: its `size` follows the device
+   */
+  orientation?: Orientation;
   /**
    * Credits for what it shows, as links under the preview in the browser (the image itself can't
    * link): e.g. a map's data, whose licences ask for a link where possible. A list, or a function
@@ -124,6 +140,7 @@ export interface DefinitionWithoutData<I extends InputDefinitions> extends Commo
 /** What screen.ts passes to a screen's `render`. */
 export interface RenderProps {
   device: ScreenDevice;
+  size: ScreenSize;
   now: Date;
   telemetry: Telemetry | undefined;
   /** Raw values, e.g. from the dev server's form; resolved against the screen's own definitions */
@@ -137,6 +154,7 @@ export interface RenderProps {
 export interface Screen {
   inputs: InputDefinitions;
   colors: 2 | 4;
+  orientation: Orientation | undefined;
   /** The layout, how long it stays valid (s), its credits, and how long loading its data took (ms) */
   render: (
     props: RenderProps,
@@ -246,9 +264,11 @@ export function defineScreen<I extends InputDefinitions, Deps extends AnyDepende
   const screen: Screen = {
     inputs: definition.inputs ?? {},
     colors: definition.colors ?? 4,
-    async render({ device, now, telemetry, inputs }) {
+    orientation: definition.orientation,
+    async render({ device, size, now, telemetry, inputs }) {
       const props: ScreenProps<I> = {
         device,
+        size,
         now,
         telemetry,
         inputs: resolveInputs(definition.inputs, inputs),
@@ -284,17 +304,19 @@ export function defineScreen<I extends InputDefinitions, Deps extends AnyDepende
         loadMs: 0,
       };
     },
-    warm({ device, now, telemetry, inputs }) {
+    warm({ device, size, now, telemetry, inputs }) {
       warmDependencies(definition.dependencies, {
         device,
+        size,
         now,
         telemetry,
         inputs: resolveInputs(definition.inputs, inputs),
       });
     },
-    calls({ device, now, telemetry, inputs }) {
+    calls({ device, size, now, telemetry, inputs }) {
       return dependencyCalls(definition.dependencies, {
         device,
+        size,
         now,
         telemetry,
         inputs: resolveInputs(definition.inputs, inputs),

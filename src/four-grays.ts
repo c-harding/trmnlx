@@ -1,6 +1,7 @@
 // Images reduced to 4 grays for the display's 4-gray mode: drawn maps (sources/map.ts) and screens
 // (render.ts).
 import sharp, { type Sharp } from "sharp";
+import { turnPixels } from "./rotation.ts";
 
 /** The display's four grays: black, dark gray, light gray, white (as #000, #555, #aaa, #fff). */
 export const LEVELS = [0, 85, 170, 255];
@@ -18,9 +19,16 @@ const nearest = (gray: number) =>
  *
  * With `maxBytes`, a PNG larger than that has rows at the bottom made white until it fits (a white
  * row compresses to almost nothing): for a screen, which the firmware wouldn't draw otherwise (see
- * MAX_SCREEN_BYTES). Only a very busy image needs it, e.g. a dense city map.
+ * MAX_SCREEN_BYTES in panel.ts). Only a very busy image needs it, e.g. a dense city map.
+ *
+ * With `turns`, the PNG is turned that many quarter turns counter-clockwise (see turnPixels), for a
+ * device hung another way up: after dithering and making rows white, so those are still at the
+ * bottom as seen in front of the device.
  */
-export async function fourGrayPng(image: Sharp, { maxBytes }: { maxBytes?: number } = {}) {
+export async function fourGrayPng(
+  image: Sharp,
+  { maxBytes, turns = 0 }: { maxBytes?: number; turns?: number } = {},
+) {
   const { data: source, info } = await image
     .grayscale()
     .extractChannel(0)
@@ -55,10 +63,14 @@ export async function fourGrayPng(image: Sharp, { maxBytes }: { maxBytes?: numbe
     }
   }
   // Only the four levels, so the palette is exactly them and there's nothing more to dither
-  const encode = () =>
-    sharp(out, { raw: { width, height, channels: 1 } })
+  const encode = () => {
+    const turned = turnPixels(out, width, height, turns);
+    return sharp(turned.pixels, {
+      raw: { width: turned.width, height: turned.height, channels: 1 },
+    })
       .png({ palette: true, colours: 4, dither: 0, compressionLevel: 9 })
       .toBuffer();
+  };
   let png = await encode();
   if (maxBytes === undefined || png.length <= maxBytes) return png;
   const size = png.length;
@@ -76,10 +88,3 @@ export async function fourGrayPng(image: Sharp, { maxBytes }: { maxBytes?: numbe
   );
   return png;
 }
-
-/**
- * The largest screen PNG the firmware draws: its MAX_IMAGE_SIZE on boards other than the X (which
- * takes 750,000). An 800 × 480 image at 2 bits per pixel can reach about 96,700 bytes (random
- * noise, which doesn't compress); real screens stay below about 70,000 (the densest city maps).
- */
-export const MAX_SCREEN_BYTES = 90_000;

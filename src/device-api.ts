@@ -8,6 +8,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { findDeviceByMac, serverDomain, setupEnabled, type Device } from "./config.ts";
 import { authenticateDevice, deviceToken, friendlyId } from "./device-auth.ts";
 import { renderPng } from "./render.ts";
+import { recordRotationSent } from "./rotation.ts";
 import { renderDeviceScreen, warmAtWindowChanges, warmDeviceScreens } from "./screen.ts";
 import { Paired } from "./screens/paired.tsx";
 import { describePress, readPress, renderForPress, specialFunctionFields } from "./button-press.ts";
@@ -128,7 +129,7 @@ deviceApi.get("/api/display", requireDevice, async (req, res: DeviceResponse) =>
     serverLog(device, "error", `Rendering failed: ${(error as Error).message}`);
     throw error;
   }
-  const { png, ttl, index, screen } = rendered;
+  const { png, ttl, index, screen, rotation } = rendered;
   // Named after its content: the firmware skips the download and the redraw if it's unchanged
   const filename = createHash("sha256").update(png).digest("hex").slice(0, 16);
   rememberImage(device, filename, png);
@@ -137,6 +138,7 @@ deviceApi.get("/api/display", requireDevice, async (req, res: DeviceResponse) =>
   // device shows: what it was sent, as the firmware doesn't confirm it. (A Next pressed while this
   // rendered isn't in this image: it only shows from the check-in after.)
   recordCheckIn(device, sleep, index);
+  recordRotationSent(device, rotation);
   serverLog(
     device,
     "info",

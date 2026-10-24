@@ -6,6 +6,7 @@ import { untilNextMinute } from "../time.ts";
 import { textSize } from "../components/type.ts";
 
 export default defineScreen({
+  orientation: "landscape",
   /** Valid until the displayed time changes. */
   ttl: ({ now }) => untilNextMinute(now),
 

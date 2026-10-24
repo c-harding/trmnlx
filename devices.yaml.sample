@@ -48,5 +48,6 @@ devices:
     #   maps: travel
     # playlists: [travel, maps]  # Or just playlists above, each offered under its own name
     # fullRefresh: false  # Default true: full refresh on every update; false allows partial refreshes (see README.md)
+    # rotation: 90  # Degrees clockwise the device hangs: 0 (default), 90 or 270 (portrait), 180; turned on the screen page from there
     # temperatureProfile: a  # How the firmware drives the panel: default, a or b (see README.md)
     # token: …  # Only for a device paired with another server: its existing token, used instead of a derived one

@@ -4,6 +4,7 @@ import { isScreen, type Screen, type ScreenDevice } from "./define-screen.ts";
 import { earliest } from "./conditions.ts";
 import { activePlaylist, currentEntry, entriesNearby, evaluate } from "./device-state.ts";
 import { renderPng } from "./render.ts";
+import { layoutRotation, rotationOf, sizeFor, type Rotation } from "./rotation.ts";
 import { telemetryFor, type Telemetry } from "./telemetry.ts";
 import { SAFETY_SECONDS } from "./time.ts";
 
@@ -37,7 +38,15 @@ interface RenderOptions {
   now: Date;
   telemetry: Telemetry | undefined;
   inputs: Record<string, unknown>;
+  /** Which way up the device hangs (default 0, landscape) */
+  rotation?: Rotation;
+  /** For the browser: the image the right way up, as seen in front of the device, not as sent */
+  upright?: boolean;
 }
+
+/** The size a screen is laid out at on a device hung `rotation` (see layoutRotation). */
+export const screenSize = (screen: Screen, rotation: Rotation) =>
+  sizeFor(layoutRotation(rotation, screen.orientation));
 
 /**
  * Renders a screen for a device, at a given time and with given telemetry and inputs: the PNG,
@@ -47,11 +56,23 @@ interface RenderOptions {
  */
 export async function renderScreen(
   screen: Screen,
-  { device, now, telemetry, inputs }: RenderOptions,
+  { device, now, telemetry, inputs, rotation = 0, upright = false }: RenderOptions,
 ) {
   const start = performance.now();
-  const { layout, ttl, credits, loadMs } = await screen.render({ device, now, telemetry, inputs });
-  const png = await renderPng(layout, { colors: screen.colors });
+  const laidOut = layoutRotation(rotation, screen.orientation);
+  const { layout, ttl, credits, loadMs } = await screen.render({
+    device,
+    size: sizeFor(laidOut),
+    now,
+    telemetry,
+    inputs,
+  });
+  const png = await renderPng(layout, {
+    colors: screen.colors,
+    rotation: laidOut,
+    // Upright: turned only as far as a landscape layout on a device in portrait is sideways
+    turns: upright ? laidOut - rotation : laidOut,
+  });
   // Rendering: everything but loading the data (prepare, the view, Satori and sharp)
   return {
     png,
@@ -68,22 +89,26 @@ export async function renderScreen(
  * it is (its index): the current entry, with its inputs. Valid at most until the playlist moves on
  * by itself (the entry's `duration`), with the same margin as a minute screen, so a device waking
  * slightly early doesn't arrive just before the move. Shared by the device API and the browser
- * preview.
+ * preview, which asks for it `upright` (see RenderOptions).
  */
-export async function renderDeviceScreen(device: Device) {
+export async function renderDeviceScreen(device: Device, { upright = false } = {}) {
   const now = new Date();
   const { entry, index, untilMove } = currentEntry(device, now);
+  const rotation = rotationOf(device);
   const rendered = await renderScreen(screens[entry.screen], {
     device,
     now,
     telemetry: telemetryFor(device),
     inputs: entry.inputs,
+    rotation,
+    upright,
   });
   return {
     ...rendered,
     ttl: Math.min(rendered.ttl, untilMove + SAFETY_SECONDS),
     index,
     screen: entry.screen,
+    rotation,
   };
 }
 
@@ -98,8 +123,17 @@ export function warmDeviceScreens(device: Device) {
   // Only ahead of need: a mistake here mustn't break the startup, a check-in or a render
   try {
     const telemetry = telemetryFor(device);
-    for (const entry of entriesNearby(device, now))
-      screens[entry.screen].warm({ device, now, telemetry, inputs: entry.inputs });
+    const rotation = rotationOf(device);
+    for (const entry of entriesNearby(device, now)) {
+      const screen = screens[entry.screen];
+      screen.warm({
+        device,
+        size: screenSize(screen, rotation),
+        now,
+        telemetry,
+        inputs: entry.inputs,
+      });
+    }
   } catch (error) {
     console.error(`Warming the screens of ${device.username} failed:`, error);
   }

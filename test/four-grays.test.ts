@@ -69,3 +69,49 @@ test("an image too large for the firmware has rows at the bottom made white unti
   });
   assert.ok((await grays(fits)).every((gray) => gray === 255));
 });
+
+test("turned for a device hung another way up: a corner lands where that way up puts it", async () => {
+  // Upright, 30 × 20 with a black square in its top-left corner
+  const width = 30,
+    height = 20;
+  const image = Buffer.alloc(width * height, 255);
+  for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) image[y * width + x] = 0;
+  // As sent: a device turned right shows the panel's left edge at the top, so the corner is at the
+  // panel's bottom left; and so on round
+  const corners = ["top-left", "bottom-left", "bottom-right", "top-right"];
+  for (const [turns, corner] of corners.entries()) {
+    const png = await fourGrayPng(sharp(image, { raw: { width, height, channels: 1 } }), { turns });
+    const { width: w, height: h } = await sharp(png).metadata();
+    assert.deepEqual([w, h], turns % 2 ? [height, width] : [width, height]);
+    const out = await grays(png);
+    const at = (x: number, y: number) => out[y * w! + x];
+    const found = {
+      "top-left": at(0, 0),
+      "bottom-left": at(0, h! - 1),
+      "bottom-right": at(w! - 1, h! - 1),
+      "top-right": at(w! - 1, 0),
+    };
+    assert.deepEqual(
+      Object.keys(found).filter((key) => found[key as keyof typeof found] === 0),
+      [corner],
+      `turns ${turns}`,
+    );
+  }
+});
+
+test("too large and turned: the rows made white are at the bottom as seen in front of the device", async () => {
+  // Noise, which compresses badly: 457 bytes as it is
+  const width = 60,
+    height = 40;
+  const noise = Buffer.alloc(width * height);
+  for (let i = 0; i < noise.length; i++) noise[i] = (i * 7919) % 256;
+  const png = await fourGrayPng(sharp(noise, { raw: { width, height, channels: 1 } }), {
+    maxBytes: 300,
+    turns: 1,
+  });
+  // Turned counter-clockwise, the upright bottom is the panel's right edge
+  const out = await grays(png);
+  const column = (x: number) => Array.from({ length: width }, (_, y) => out[y * height + x]);
+  assert.ok(column(height - 1).every((gray) => gray === 255));
+  assert.ok(!column(0).every((gray) => gray === 255));
+});

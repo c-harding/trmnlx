@@ -18,7 +18,8 @@ import { POWERED_BY_STRAVA, POWERED_BY_STRAVA_RATIO } from "../components/strava
 import { plainEmoji, textSize } from "../components/type.ts";
 import { defineScreen } from "../define-screen.ts";
 import { projection } from "../map-drawing.ts";
-import { HEIGHT, textWidth, WIDTH } from "../render.ts";
+import { textWidth } from "../render.ts";
+import { LANDSCAPE } from "../rotation.ts";
 import { batteryLines, type Telemetry } from "../telemetry.ts";
 import {
   activityAt,
@@ -44,11 +45,11 @@ const LOGO_HEIGHT = 30;
 // Under the header: the route map on the left; on the right the sport, start and kudos, the stats
 // and the QR code
 const COLUMN_GAP = 20;
-const MAP_WIDTH = Math.round((WIDTH - 2 * PADDING_X - COLUMN_GAP) / 2);
-const MAP_HEIGHT = HEIGHT - 2 * PADDING_Y - HEADER_HEIGHT - HEADER_GAP - 8;
+const MAP_WIDTH = Math.round((LANDSCAPE.width - 2 * PADDING_X - COLUMN_GAP) / 2);
+const MAP_HEIGHT = LANDSCAPE.height - 2 * PADDING_Y - HEADER_HEIGHT - HEADER_GAP - 8;
 // The elevation profile, left of the QR code (about 120 px wide with "View on Strava" over it),
 // as high as the two (see ProfileChart)
-const PROFILE_WIDTH = WIDTH - 2 * PADDING_X - COLUMN_GAP - MAP_WIDTH - 120 - 16;
+const PROFILE_WIDTH = LANDSCAPE.width - 2 * PADDING_X - COLUMN_GAP - MAP_WIDTH - 120 - 16;
 // "View on Strava" over the QR code, this high; the code's modules this many pixels
 const VIEW_ROW = 20;
 const QR_MODULE = 3;
@@ -138,7 +139,7 @@ function titleSize(title: string, connected: boolean, telemetry: Telemetry | und
     (connected ? Math.round(LOGO_HEIGHT * POWERED_BY_STRAVA_RATIO) + 16 : 0) +
     Math.max(...batteryLines(telemetry).map((line) => textWidth(line, "TRMNL16", 16)));
   // The header's padding, and the title's margin before what's on the right
-  const room = WIDTH - 2 * PADDING_X - 16 - right;
+  const room = LANDSCAPE.width - 2 * PADDING_X - 16 - right;
   const text = plainEmoji(title);
   const width = (size: number) => textWidth(text, "Noto Sans", size, 700);
   const full = width(32);
@@ -664,6 +665,7 @@ const Message = (props: { children: JSXNode }) => (
 const offsetOf = (inputs: { offset: number }) => Math.max(0, inputs.offset);
 
 export default defineScreen({
+  orientation: "landscape",
   inputs: {
     // Which activity: 0 the latest, 1 the one before, and so on (not counting private ones)
     offset: { type: "int", default: 0 },

@@ -1,7 +1,7 @@
 // The parts of the departures screens (departures from Transitous, mvg-departures from MVG). Not in
 // src/screens/, where every file is built as a screen.
 import type { Departure, DepartureKind } from "../departure.ts";
-import { HEIGHT } from "../render.ts";
+import { LANDSCAPE } from "../rotation.ts";
 import type { Telemetry } from "../telemetry.ts";
 import { formatTime } from "../time.ts";
 import {
@@ -19,7 +19,7 @@ const ROW_HEIGHT = 38;
 // A row with notes gets a second, smaller line under the destination
 const NOTE_ROW_HEIGHT = 54;
 // Fixed heights of everything around the rows, so the space left for rows can be calculated
-const ROWS_HEIGHT = HEIGHT - 2 * PADDING_Y - HEADER_HEIGHT - HEADER_GAP;
+const ROWS_HEIGHT = LANDSCAPE.height - 2 * PADDING_Y - HEADER_HEIGHT - HEADER_GAP;
 // The thicker line above pinned departures
 const PINNED_RULE = 3;
 

@@ -1,6 +1,7 @@
 import { CREDITS_SCRIPT, creditsHtml } from "./credits.ts";
 import { LOADING_MARK, loadingMarkCss } from "./loading-mark.ts";
 import { DEFAULT_PLAYLIST } from "./playlists.ts";
+import { ROTATION_NAMES, sizeFor, type Rotation } from "./rotation.ts";
 import { version } from "./version.ts";
 
 const escapeHtml = (value: unknown) =>
@@ -55,6 +56,9 @@ export interface PlaylistStatus {
    * unknown), and when the next is expected; undefined if it has never checked in
    */
   checkIn: { shown: number | undefined; next: Date } | undefined;
+  /** Which way up the device hangs, and whether it was turned since its last check-in (see rotation.ts) */
+  rotation: Rotation;
+  turned: boolean;
   now: Date;
   timeZone: string;
 }
@@ -66,6 +70,7 @@ export interface PlaylistStatus {
  * move through, so it can change during the day; `title` names the others, as a tooltip. The caption
  * says whether the preview is live: whether the device got this entry at its last check-in (by
  * entry, not image: the preview is rendered fresh, so its data can be newer), or when it will.
+ * `orientation` says which way up the device hangs, as another tab may have turned it.
  */
 export function statusText({
   playlist,
@@ -75,6 +80,8 @@ export function statusText({
   count,
   otherTimes,
   checkIn,
+  rotation,
+  turned,
   now,
   timeZone,
 }: PlaylistStatus) {
@@ -88,12 +95,20 @@ export function statusText({
     ? `Also in the playlist, at other times: ${otherTimes.join(", ")}`
     : "";
   let caption = "Preview (will be applied when device comes online):";
-  if (checkIn?.shown === index) caption = "Live preview:";
+  // The same entry, the same way up
+  if (checkIn?.shown === index && !turned) caption = "Live preview:";
   // An overdue device: it's offline, or its battery is flat
   else if (checkIn && checkIn.next >= now)
     caption = `Preview (will be applied at ${formatTime(checkIn.next, now, timeZone)}):`;
   // First, Prev and Next only with something to move to
-  return { playlist, showing, title, caption, canMove: index >= 0 && count > 1 };
+  return {
+    playlist,
+    showing,
+    title,
+    caption,
+    canMove: index >= 0 && count > 1,
+    orientation: ROTATION_NAMES[rotation],
+  };
 }
 
 /**
@@ -120,39 +135,50 @@ export function playlistChoice({
   return `<form method="post" action="/playlist"><p><label>Playlist <select name="name" id="playlist">${none}${options.join("")}</select></label> <noscript><button>Switch</button></noscript> <button formaction="/next-playlist">Next playlist</button> <button formaction="/home">Home</button></p></form>\n`;
 }
 
+/**
+ * Turning the device left or right, for when it hangs another way up, and how it hangs now: the
+ * preview shows the screen the right way up for that.
+ */
+export const rotationChoice = (rotation: Rotation) =>
+  `<form method="post" action="/rotate"><p><span id="orientation">${escapeHtml(ROTATION_NAMES[rotation])}</span> <button name="step" value="-1">Rotate left</button> <button name="step" value="1">Rotate right</button></p></form>\n`;
+
 export const screenPage = (name: string, status: PlaylistStatus) => {
+  const { rotation } = status;
   const { showing, title, caption, canMove } = statusText(status);
   // The moves show when there's something to move to, which can change with the time and the
   // playlist; Refresh always
   const playlist = `<form method="post" action="/next"><p><span id="showing" title="${escapeHtml(title)}">${escapeHtml(showing)}</span> <span id="moves"${canMove ? "" : " hidden"}><button formaction="/first">First</button> <button formaction="/previous">Prev</button> <button>Next</button></span> <button formaction="/refresh">Refresh</button></p></form>`;
+  // The preview the right way up: taller than wide on a device hung in portrait
+  const { width, height } = sizeFor(rotation);
   return page(
     `TRMNLx: ${name}`,
     `${playlistChoice(status)}${playlist}
-<p id="caption">${escapeHtml(caption)}</p>
+${rotationChoice(rotation)}<p id="caption">${escapeHtml(caption)}</p>
 <style>
 /* The page is a column as high as the window, its lines evenly spaced; the preview shrinks to the
    height the other lines leave */
 html { height: 100%; }
 body { height: 100%; margin: 0; padding: 8px; box-sizing: border-box; display: flex; flex-direction: column; gap: 1em; }
 p { margin: 0; }
-.preview-area { flex: 0 1 min(482px, (100vw - 16px) * 0.6); min-height: 0; container-type: size; }
+.preview-area { --w: ${width}; --h: ${height}; flex: 0 1 min(var(--h) * 1px + 2px, (100vw - 16px) * var(--h) / var(--w)); min-height: 0; container-type: size; }
 /* At the bottom of the window, or of the page once it scrolls */
 .footer { margin-top: auto; }
-/* The preview fits that space, keeping 5:3, shrunk and never enlarged (at most 800×480 inside its
+/* The preview fits that space, keeping its image's shape (--w × --h: 5:3, or 3:5 in portrait; from the device's rotation
+   until the first image loads), shrunk and never enlarged (at most its image's size inside its
    border), white like the screen, its space kept while it loads; a click toggles its actual size, with the page
    scrolling. While the next image loads, it shows TRMNL's mark (see loading-mark.ts) */
-#preview { display: grid; grid-template: 1fr / 1fr; width: min(802px, 100cqw, 100cqh * 5 / 3); aspect-ratio: 5 / 3; box-sizing: border-box; border: 1px solid; background: #fff; cursor: zoom-in; }
+#preview { display: grid; grid-template: 1fr / 1fr; width: min(var(--w) * 1px + 2px, 100cqw, 100cqh * var(--w) / var(--h)); aspect-ratio: var(--w) / var(--h); box-sizing: border-box; border: 1px solid; background: #fff; cursor: zoom-in; }
 #preview img { display: block; width: 100%; height: 100%; }
 /* Before the first image (no src yet): nothing, rather than the browser's broken-image icon */
 #preview img:not([src]) { visibility: hidden; }
 body.actual-size { height: auto; min-height: 100%; }
 body.actual-size .preview-area { flex: none; container-type: normal; }
-body.actual-size #preview { width: 802px; cursor: zoom-out; }
+body.actual-size #preview { width: calc(var(--w) * 1px + 2px); cursor: zoom-out; }
 ${loadingMarkCss("#preview")}
 </style>
-<div class="preview-area"><div id="preview"><img id="screen" width="800" height="480" alt="Screen for ${escapeHtml(name)}">${LOADING_MARK}</div></div>
+<div class="preview-area" id="preview-area"><div id="preview"><img id="screen" width="${width}" height="${height}" alt="Screen for ${escapeHtml(name)}">${LOADING_MARK}</div></div>
 ${creditsHtml([])}
-<noscript><p><img src="/screen.png" width="800" height="480" alt="Screen for ${escapeHtml(name)}" style="max-width: 100%; height: auto"></p></noscript>
+<noscript><p><img src="/screen.png" width="${width}" height="${height}" alt="Screen for ${escapeHtml(name)}" style="max-width: 100%; height: auto"></p></noscript>
 <form method="post" action="/logout" class="footer"><p>${version ? `Version <code>${escapeHtml(version)}</code> • ` : ""}Logged in as: <strong>${escapeHtml(name)}</strong> • <a href="/logs">Logs</a> <button>Log out</button></p></form>
 <script>
 // Fetches the screen, shows it, and fetches it again when its X-TTL (seconds) runs out, or soon
@@ -160,6 +186,12 @@ ${creditsHtml([])}
 // from X-Status. An X-TTL of Infinity means the screen never changes: no further fetch then.
 const img = document.getElementById("screen");
 const preview = document.getElementById("preview");
+// Each image's shape, as the device may have been turned since the page loaded (e.g. in another tab)
+img.addEventListener("load", () => {
+  const area = document.getElementById("preview-area");
+  area.style.setProperty("--w", img.naturalWidth);
+  area.style.setProperty("--h", img.naturalHeight);
+});
 preview.addEventListener("click", () => document.body.classList.toggle("actual-size"));
 // Choosing a playlist switches to it straight away (without JavaScript, the Switch button does)
 const choice = document.getElementById("playlist");
@@ -183,13 +215,14 @@ async function refresh() {
       delay = Number.isNaN(ttl) ? 60 : Math.max(ttl, 1);
       const status = res.headers.get("X-Status");
       if (status) {
-        const { playlist, showing, title, caption, canMove } = JSON.parse(decodeURIComponent(status));
+        const { playlist, showing, title, caption, canMove, orientation } = JSON.parse(decodeURIComponent(status));
         // Another tab may have switched it (to the default screen, not offered: the "none" option)
         if (choice) choice.value = [...choice.options].some((option) => option.value === playlist) ? playlist : "";
         document.getElementById("showing").textContent = showing;
         document.getElementById("showing").title = title;
         document.getElementById("moves").hidden = !canMove;
         document.getElementById("caption").textContent = caption;
+        document.getElementById("orientation").textContent = orientation;
       }
       const untilCheckIn = (Number(res.headers.get("X-Check-In")) - Date.now()) / 1000 + 30;
       if (untilCheckIn > 0) delay = Math.min(delay, untilCheckIn);

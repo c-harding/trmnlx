@@ -11,7 +11,7 @@ import {
   WeatherIcon,
 } from "../components/weather-icons.tsx";
 import { defineScreen } from "../define-screen.ts";
-import { WIDTH } from "../render.ts";
+import { LANDSCAPE } from "../rotation.ts";
 import {
   type Forecast,
   loadWeather,
@@ -23,7 +23,7 @@ import { encodePngGray } from "../png1bit.ts";
 import { temperatureLines } from "../temperature-lines.ts";
 import { formatTime } from "../time.ts";
 
-const CONTENT_WIDTH = WIDTH - 2 * PADDING_X;
+const CONTENT_WIDTH = LANDSCAPE.width - 2 * PADDING_X;
 const HOUR_MS = 3_600_000;
 const HOURS = 24;
 // The chart: a margin on the left for its scale (the highest and lowest temperature, the 10° lines)
@@ -452,6 +452,7 @@ function Days({ forecast }: { forecast: Forecast }) {
 }
 
 export default defineScreen({
+  orientation: "landscape",
   inputs: {
     // Shown above the weather, e.g. the place's name; empty: "Weather"
     title: { type: "string", default: "" },
