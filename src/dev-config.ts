@@ -11,7 +11,7 @@ import {
   readLocation,
   readNamedPlaylists,
   type PlaylistEntry,
-  type ScreenInputs,
+  type KnownScreens,
 } from "./playlists.ts";
 
 /** An entry that can be loaded into the form. */
@@ -91,7 +91,7 @@ const loadable = (entries: PlaylistEntry[], labelOf: LabelOf): LoadableEntry[] =
  */
 export function readDevConfig(
   text: string,
-  screens: ScreenInputs,
+  screens: KnownScreens,
   defaultTimeZone: string,
   labelOf: LabelOf = () => undefined,
 ): EntryGroup[] {

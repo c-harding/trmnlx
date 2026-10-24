@@ -108,6 +108,12 @@ interface CommonDefinition<I extends InputDefinitions, D> {
    * station. Shown after the screen's name in the browser ("map: Graz"), to tell its entries apart
    */
   label?: (props: { inputs: InputValues<I> }) => string | undefined;
+  /**
+   * What's wrong with an entry's inputs that the screen works around (e.g. a route that doesn't
+   * parse, left out), from its inputs only: given as warnings when devices.yaml is read (see
+   * playlists.ts), so rendering needn't say it again each time
+   */
+  problems?: (props: { inputs: InputValues<I> }) => string[];
   /** Seconds the screen stays valid, Infinity if it never changes */
   ttl: (props: ViewProps<I, D>) => number;
   /** The layout, in JSX */
@@ -169,6 +175,8 @@ export interface Screen {
   calls: (props: RenderProps) => SourceCall[];
   /** Its label for these inputs (see `label`), or undefined without one. */
   label: (inputs: Record<string, unknown>) => string | undefined;
+  /** What's wrong with these inputs (see `problems`), none without a check. */
+  problems: (inputs: Record<string, unknown>) => string[];
 }
 
 /** What an input's definition asks for, for messages: e.g. "a string", "a whole number". */
@@ -325,6 +333,9 @@ export function defineScreen<I extends InputDefinitions, Deps extends AnyDepende
     },
     label(inputs) {
       return definition.label?.({ inputs: resolveInputs(definition.inputs, inputs) }) || undefined;
+    },
+    problems(inputs) {
+      return definition.problems?.({ inputs: resolveInputs(definition.inputs, inputs) }) ?? [];
     },
   };
   defined.add(screen);

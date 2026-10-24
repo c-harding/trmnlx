@@ -28,8 +28,14 @@ export interface PlaylistEntry {
 
 export class ConfigError extends Error {}
 
-/** The screens there are, with their input definitions: all that checking a playlist needs. */
-export type ScreenInputs = Record<string, InputDefinitions>;
+/**
+ * The screens there are, with what checking a playlist needs of them: their input definitions, and
+ * what's wrong with an entry's inputs that the screen works around (see `problems` in define-screen.ts).
+ */
+export type KnownScreens = Record<
+  string,
+  { inputs: InputDefinitions; problems?: (inputs: Record<string, unknown>) => string[] }
+>;
 
 // A device wakes at most every 5 seconds, and a playlist moving faster than the screen page polls
 // would skip entries there
@@ -128,12 +134,12 @@ function checkInputs(
   screen: string,
   inputs: unknown,
   where: string,
-  screens: ScreenInputs,
+  screens: KnownScreens,
 ): Record<string, unknown> {
   if (inputs === undefined || inputs === null) return {};
   if (!isObject(inputs))
     throw new ConfigError(`${where}.inputs must be a mapping of input names to values`);
-  const definitions = screens[screen];
+  const definitions = screens[screen].inputs;
   for (const [name, value] of Object.entries(inputs)) {
     // Own definitions only: not "constructor" and the like from the prototype
     const definition = Object.hasOwn(definitions, name) ? definitions[name] : undefined;
@@ -161,7 +167,7 @@ function checkInputs(
 function screenEntry(
   entry: Record<string, unknown>,
   where: string,
-  screens: ScreenInputs,
+  screens: KnownScreens,
   {
     screenAt = `${where}.screen`,
     fields = ["screen", "inputs", "duration", "when"],
@@ -185,6 +191,8 @@ function screenEntry(
     screen: entry.screen,
     inputs: checkInputs(entry.screen, entry.inputs, where, screens),
   };
+  for (const problem of screens[entry.screen].problems?.(result.inputs) ?? [])
+    warn(`${where}.inputs: ${problem}`);
   if (duration !== undefined) result.duration = duration;
   return result;
 }
@@ -200,7 +208,7 @@ export function expandPlaylist(
   raw: unknown,
   where: string,
   named: Record<string, unknown>,
-  screens: ScreenInputs,
+  screens: KnownScreens,
   including: string[] = [],
   location?: Location,
 ): PlaylistEntry[] {
@@ -276,7 +284,7 @@ function namedPlaylist(
   name: unknown,
   where: string,
   named: Record<string, unknown>,
-  screens: ScreenInputs,
+  screens: KnownScreens,
   including: string[],
   location: Location | undefined,
 ): PlaylistEntry[] {
@@ -313,7 +321,7 @@ const CHECKING_LOCATION: Location = { country: "de", state: "Bayern", lat: 48.14
  */
 export function readNamedPlaylists(
   raw: unknown,
-  screens: ScreenInputs,
+  screens: KnownScreens,
   location?: Location,
 ): Record<string, unknown> {
   if (raw === undefined) return {};
@@ -364,7 +372,7 @@ export function readLocation(raw: unknown, where: string): Location | undefined 
 }
 
 /** The top-level `defaultScreen`: a screen's name, or `screen` and `inputs` like an entry. */
-export function readDefaultScreen(raw: unknown, screens: ScreenInputs): PlaylistEntry {
+export function readDefaultScreen(raw: unknown, screens: KnownScreens): PlaylistEntry {
   const available = Object.keys(screens);
   if (available.length === 0)
     throw new ConfigError("No screens found next to the server (screens/*.js)");
@@ -397,7 +405,7 @@ export function devicePlaylist(
   device: { screen?: unknown; playlist?: unknown },
   where: string,
   named: Record<string, unknown>,
-  screens: ScreenInputs,
+  screens: KnownScreens,
   defaultScreen: PlaylistEntry,
   location?: Location,
 ): PlaylistEntry[] {
@@ -447,7 +455,7 @@ export function devicePlaylists(
   device: { screen?: unknown; playlist?: unknown; playlists?: unknown },
   where: string,
   named: Record<string, unknown>,
-  screens: ScreenInputs,
+  screens: KnownScreens,
   defaultScreen: PlaylistEntry,
   location?: Location,
 ): DevicePlaylist[] {

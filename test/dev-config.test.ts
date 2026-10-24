@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { durationText, readDevConfig } from "../src/dev-config.ts";
-import type { ScreenInputs } from "../src/playlists.ts";
+import type { KnownScreens } from "../src/playlists.ts";
 
-const screens: ScreenInputs = {
-  placeholder: {},
-  journeys: { routes: { type: "list", default: [] }, count: { type: "number", default: 5 } },
+const screens: KnownScreens = {
+  placeholder: { inputs: {} },
+  journeys: {
+    inputs: { routes: { type: "list", default: [] }, count: { type: "number", default: 5 } },
+  },
 };
 
 const yaml = `

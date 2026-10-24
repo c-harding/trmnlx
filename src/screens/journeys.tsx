@@ -1,5 +1,6 @@
 // The next connections on one to four routes (see journey-routes.ts for how they're written): one
-// route fills the screen; more go side by side in panels (see COLUMNS).
+// route fills the screen; more go side by side in panels (see columnsFor). A route written with
+// "+ " before it gets a column of its own (see MARK).
 import type { JSXNode } from "satori/jsx";
 import { BatteryAndClock, ellipsis, Header, PADDING_X, PADDING_Y } from "../components/header.tsx";
 import { JourneyList } from "../components/journeys.tsx";
@@ -9,27 +10,56 @@ import { parseRoute, parseRules, routeTitle, type Route, type Rule } from "../jo
 import { loadJourneys, TRANSITOUS_CREDITS, type JourneysResult } from "../sources/transitous.ts";
 import { untilNextMinute } from "../time.ts";
 
-/** The routes that parse, at most MAX_ROUTES of them (the rest are logged and ignored). */
-function validRoutes(texts: string[]) {
-  const routes = texts.map(parseRoute).filter((route) => route !== undefined);
+// Before a route: with three routes, it gets a column of its own (see columnsFor). Not "*", which
+// YAML reads as an alias
+const MARK = /^\+\s*/;
+
+/**
+ * The routes that parse, at most MAX_ROUTES of them (the rest are ignored), and whether each is
+ * marked (see MARK): only the first marked one is. What's left out goes in `problems` if given.
+ */
+function validRoutes(texts: string[], problems: string[] = []) {
+  let marked = false;
+  const routes = texts
+    .map((text) => {
+      const large = MARK.test(text);
+      const route = parseRoute(text.replace(MARK, ""), problems);
+      return route && { route, large };
+    })
+    .filter((route) => route !== undefined)
+    .map(({ route, large }) => {
+      if (large && marked)
+        problems.push(`only one route can have more room, not ${routeTitle(route.stops)} too`);
+      const first = large && !marked;
+      marked ||= large;
+      return { route, large: first };
+    });
   if (routes.length > MAX_ROUTES)
-    console.error(`Showing only the first ${MAX_ROUTES} of ${routes.length} routes`);
+    problems.push(`showing only the first ${MAX_ROUTES} of ${routes.length} routes`);
   return routes.slice(0, MAX_ROUTES);
 }
 
 const RULE = "2px solid #000";
 
-// Which routes go in which column, top to bottom, by the number of routes: two side by side;
-// three as two stacked on the left and one on the right; four as two by two
-const COLUMNS: Record<number, number[][]> = {
-  2: [[0], [1]],
-  3: [[0, 1], [2]],
-  4: [
-    [0, 1],
-    [2, 3],
-  ],
-};
 const MAX_ROUTES = 4;
+
+/**
+ * Which routes go in which column, top to bottom, the columns always as wide as each other: two
+ * side by side; three as two stacked and one alone, the marked one (see MARK; the last if none is):
+ * on the left if it's the first route, otherwise on the right, the others stacked in their order;
+ * four as two by two.
+ */
+export function columnsFor(count: number, marked: number): number[][] {
+  if (count === 2) return [[0], [1]];
+  if (count === 4)
+    return [
+      [0, 1],
+      [2, 3],
+    ];
+  const alone = marked < 0 ? 2 : marked;
+  const others = [0, 1, 2].filter((i) => i !== alone);
+  return alone === 0 ? [[alone], others] : [others, [alone]];
+}
 
 function Panel(props: {
   title: string;
@@ -71,7 +101,8 @@ function Panel(props: {
 export default defineScreen({
   orientation: "landscape",
   inputs: {
-    // One route per line (see journey-routes.ts), up to four, placed column by column (see COLUMNS)
+    // One route per line (see journey-routes.ts), up to four, placed column by column (see
+    // columnsFor); "+ " before one gives it a column of its own (see MARK)
     routes: {
       type: "list",
       default: ["München Hbf -> Berlin Ost"],
@@ -91,7 +122,15 @@ export default defineScreen({
   // In the browser's lists: the first route, and how many more, e.g. "Marienplatz → München Ost (+2)"
   label: ({ inputs }) => {
     const [first, ...more] = validRoutes(inputs.routes);
-    return first && routeTitle(first.stops) + (more.length ? ` (+${more.length})` : "");
+    return first && routeTitle(first.route.stops) + (more.length ? ` (+${more.length})` : "");
+  },
+
+  // Given when devices.yaml is read: the routes and rules that are left out, and why
+  problems: ({ inputs }) => {
+    const problems: string[] = [];
+    validRoutes(inputs.routes, problems);
+    parseRules(inputs.rules, "the screen's rules", problems);
+    return problems;
   },
 
   dependencies: {
@@ -99,7 +138,7 @@ export default defineScreen({
     journeys: [
       loadJourneys,
       ({ inputs }) =>
-        validRoutes(inputs.routes).map(({ stops }) => ({
+        validRoutes(inputs.routes).map(({ route: { stops } }) => ({
           from: stops[0].name,
           to: stops.at(-1)!.name,
           via: stops.slice(1, -1).map((stop) => stop.name),
@@ -109,7 +148,11 @@ export default defineScreen({
 
   prepare: ({ inputs, dependencies: { journeys } }) => ({
     // Each route with its journeys, in the order of the input
-    routes: validRoutes(inputs.routes).map((route, i) => ({ route, result: journeys[i] })),
+    routes: validRoutes(inputs.routes).map(({ route, large }, i) => ({
+      route,
+      large,
+      result: journeys[i],
+    })),
     rules: parseRules(inputs.rules, "the screen's rules"),
   }),
 
@@ -212,9 +255,10 @@ export default defineScreen({
     return page(
       sameStart ? start : "Connections",
       <div style={{ display: "flex", flex: 1, minHeight: 0, marginTop: 4 }}>
-        {COLUMNS[routes.length].map((indexes, i, columns) =>
-          column(indexes, i === columns.length - 1),
-        )}
+        {columnsFor(
+          routes.length,
+          routes.findIndex(({ large }) => large),
+        ).map((indexes, i, columns) => column(indexes, i === columns.length - 1))}
       </div>,
     );
   },

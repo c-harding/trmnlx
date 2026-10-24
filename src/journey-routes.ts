@@ -60,8 +60,11 @@ const GROUPS: Record<string, string[]> = {
   local: ["BUS", "TRAM", "SUBWAY", "METRO", "SUBURBAN", "FERRY"],
 };
 
-/** Rules from text such as "deny:longdistance" or "allow:longdistance, deny:coach"; unknown ones are logged and ignored. */
-export function parseRules(text: string, where: string): Rule[] {
+/**
+ * Rules from text such as "deny:longdistance" or "allow:longdistance, deny:coach"; unknown ones are
+ * ignored, and said why in `problems` if given.
+ */
+export function parseRules(text: string, where: string, problems: string[] = []): Rule[] {
   const rules: Rule[] = [];
   for (const token of text.split(/[\s,]+/).filter(Boolean)) {
     const match = /^(allow|deny):(\w+)$/i.exec(token);
@@ -70,8 +73,8 @@ export function parseRules(text: string, where: string): Rule[] {
       name &&
       (GROUPS[name] ?? (MODES.includes(name.toUpperCase()) ? [name.toUpperCase()] : undefined));
     if (!match || !modes) {
-      console.error(
-        `Ignoring ${JSON.stringify(token)} in ${where}: expected allow:<mode> or deny:<mode>, with a group (${Object.keys(GROUPS).join(", ")}) or a mode (${MODES.join(", ").toLowerCase()})`,
+      problems.push(
+        `ignoring ${JSON.stringify(token)} in ${where}: expected allow:<mode> or deny:<mode>, with a group (${Object.keys(GROUPS).join(", ")}) or a mode (${MODES.join(", ").toLowerCase()})`,
       );
       continue;
     }
@@ -87,15 +90,15 @@ const allows = (rules: Rule[], mode: string) =>
 // "->", or "-[rules]>" / "-[rules]->"
 const STRETCH = /-(?:\[([^\]]*)\])?-?>/;
 
-/** A route from its text (see above), or undefined (logged) if it isn't one. */
-export function parseRoute(text: string): Route | undefined {
+/** A route from its text (see above), or undefined if it isn't one (said why in `problems` if given). */
+export function parseRoute(text: string, problems: string[] = []): Route | undefined {
   // Splitting with a capture group alternates stops and the rules of the stretches between them
   const parts = text.split(STRETCH);
   const stops: RouteStop[] = [];
   const rules: Rule[][] = [];
   parts.forEach((part: string | undefined, i) => {
     if (i % 2 === 1) {
-      rules.push(parseRules(part ?? "", `route ${JSON.stringify(text)}`));
+      rules.push(parseRules(part ?? "", `route ${JSON.stringify(text)}`, problems));
       return;
     }
     const stop = (part ?? "").trim();
@@ -106,7 +109,7 @@ export function parseRoute(text: string): Route | undefined {
     );
   });
   if (stops.length >= 2 && stops.every((stop) => stop.name)) return { stops, rules };
-  console.error(`Ignoring route ${JSON.stringify(text)}: expected "<from> -> [<via> -> …] <to>"`);
+  problems.push(`ignoring route ${JSON.stringify(text)}: expected "<from> -> [<via> -> …] <to>"`);
   return undefined;
 }
 

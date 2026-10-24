@@ -9,7 +9,6 @@ import {
   readNamedPlaylists,
   type DevicePlaylist,
   type PlaylistEntry,
-  type ScreenInputs,
 } from "./playlists.ts";
 import type { Rotation } from "./rotation.ts";
 import { screens } from "./screen.ts";
@@ -101,12 +100,9 @@ function loadConfig(): { devices: Device[]; stravaApp: StravaApp | undefined } {
   }
 
   const defaultTimeZone = checkTimeZone(process.env.TZ || "UTC", "TZ");
-  const screenInputs: ScreenInputs = Object.fromEntries(
-    Object.entries(screens).map(([name, screen]) => [name, screen.inputs]),
-  );
-  const defaultScreen = orFail(() => readDefaultScreen(data!.defaultScreen, screenInputs));
+  const defaultScreen = orFail(() => readDefaultScreen(data!.defaultScreen, screens));
   const location = orFail(() => readLocation(data!.location, "location"));
-  const playlists = orFail(() => readNamedPlaylists(data!.playlists, screenInputs, location));
+  const playlists = orFail(() => readNamedPlaylists(data!.playlists, screens, location));
   // Other services' credentials, e.g. Strava's app
   const stravaApp = orFail(() => readStravaApp(data!.tokens));
   const usernames = new Set<string>();
@@ -158,7 +154,7 @@ function loadConfig(): { devices: Device[]; stravaApp: StravaApp | undefined } {
         : defaultTimeZone,
       refreshRate: device.refreshRate ?? DEFAULT_REFRESH_RATE,
       playlists: orFail(() =>
-        devicePlaylists(device, where, playlists, screenInputs, defaultScreen, own),
+        devicePlaylists(device, where, playlists, screens, defaultScreen, own),
       ),
       location: own?.lat !== undefined ? { lat: own.lat, lon: own.lon! } : undefined,
       defaultScreen,

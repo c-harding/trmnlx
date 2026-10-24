@@ -87,6 +87,8 @@ body { display: flex; flex-direction: column; }
 #controls { flex: 0 1 auto; min-height: 0; overflow: auto; padding: 0 8px; }
 #bar { flex: none; margin-top: auto; padding: 8px; }
 #bar p { margin: 0; }
+/* What's wrong with the screen's inputs (see \`problems\` in define-screen.ts), as devices.yaml would warn */
+#problems { white-space: pre-line; }
 /* "Load" (bold) when the settings changed since the last render, otherwise "Reload": both words in the
    button's one grid cell, the other one hidden, so it's always as wide as the wider and never moves */
 #load-button { display: inline-grid; justify-items: center; }
@@ -132,7 +134,7 @@ body { display: flex; flex-direction: column; }
 </details>
 </form>
 </div>
-<div id="bar"><p><button form="form" id="load-button" class="changed"><span class="load">Load</span><span class="reload">Reload</span></button> <span id="info"></span></p></div>
+<div id="bar"><p><button form="form" id="load-button" class="changed"><span class="load">Load</span><span class="reload">Reload</span></button> <span id="info"></span></p><p id="problems" hidden></p></div>
 <style>
 /* The preview, white like the screen, as big as fits the area's width and height, keeping 5:3, at
    most its native size; a click toggles the native size (the area then scrolls). margin-top: auto
@@ -163,6 +165,7 @@ img.addEventListener("load", () => {
 });
 ${CREDITS_SCRIPT}
 const info = document.getElementById("info");
+const problems = document.getElementById("problems");
 
 // One field per input of the selected screen, named "input.<name>"
 function showScreenInputs() {
@@ -376,6 +379,9 @@ async function render() {
   }
   // Sent URI-encoded, as header values can't take all of Unicode
   showCredits(JSON.parse(decodeURIComponent(res.headers.get("X-Credits") ?? "%5B%5D")));
+  const found = JSON.parse(decodeURIComponent(res.headers.get("X-Problems") ?? "%5B%5D"));
+  problems.textContent = found.map((problem) => "Inputs: " + problem).join("\\n");
+  problems.hidden = found.length === 0;
   if (img.src) URL.revokeObjectURL(img.src);
   img.src = URL.createObjectURL(blob);
   // Number(null) would be 0, so a missing header needs its own check
@@ -436,7 +442,7 @@ app.get("/config", (req, res) => {
   }
   try {
     res.json({
-      groups: readDevConfig(text, screenInputs, process.env.TZ || "UTC", (screen, inputs) =>
+      groups: readDevConfig(text, screens, process.env.TZ || "UTC", (screen, inputs) =>
         screens[screen]?.label(inputs),
       ),
     });
@@ -543,6 +549,8 @@ app.get("/render", async (req, res) => {
       "X-Colors": String(result.colors),
       "X-Load-Ms": result.loadMs.toFixed(0),
       "X-Credits": encodeURIComponent(JSON.stringify(result.credits)),
+      // What devices.yaml would warn of for these inputs, as nothing logs it at render time
+      "X-Problems": encodeURIComponent(JSON.stringify(screen.problems(inputs))),
       "X-Render-Ms": result.renderMs.toFixed(0),
     })
     .send(result.png);

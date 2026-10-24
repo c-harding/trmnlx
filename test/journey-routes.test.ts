@@ -159,3 +159,12 @@ test("without the route's stop coordinates, a ride must be allowed on every stre
 test("unknown rules are ignored", () => {
   assert.equal(parseRules("allow:highspeed deny:longdistance", "test").length, 1);
 });
+
+test("what's left out of routes and rules is said in problems, not logged", () => {
+  const problems: string[] = [];
+  assert.equal(parseRoute("Marienplatz", problems), undefined);
+  assert.equal(parseRoute("A -[deny:boats]> B", problems)!.rules[0].length, 0);
+  assert.equal(problems.length, 2);
+  assert.match(problems[0], /^ignoring route "Marienplatz": expected/);
+  assert.match(problems[1], /^ignoring "deny:boats" in route "A -\[deny:boats\]> B": expected/);
+});

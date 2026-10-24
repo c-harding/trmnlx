@@ -9,18 +9,27 @@ import {
   readDefaultScreen,
   readLocation,
   readNamedPlaylists,
-  type ScreenInputs,
+  type KnownScreens,
 } from "../src/playlists.ts";
 
-const screens: ScreenInputs = {
-  placeholder: {},
+const screens: KnownScreens = {
+  placeholder: { inputs: {} },
   "mvg-departures": {
-    station: { type: "string", default: "Marienplatz" },
-    hide: { type: "list", default: [] },
+    inputs: {
+      station: { type: "string", default: "Marienplatz" },
+      hide: { type: "list", default: [] },
+    },
   },
   journeys: {
-    routes: { type: "list", default: [] },
-    count: { type: "int", default: 5 },
+    inputs: {
+      routes: { type: "list", default: [] },
+      count: { type: "int", default: 5 },
+    },
+    // As the screen's own: a route that doesn't parse
+    problems: (inputs) =>
+      ((inputs.routes as string[] | undefined) ?? [])
+        .filter((route) => !route.includes("->"))
+        .map((route) => `ignoring route ${JSON.stringify(route)}`),
   },
 };
 const fallback = { screen: "placeholder", inputs: {} };
@@ -393,7 +402,7 @@ test("defaultScreen: a name, screen and inputs, or a sensible default", () => {
     },
   );
   assert.deepEqual(readDefaultScreen(undefined, screens), { screen: "placeholder", inputs: {} });
-  assert.deepEqual(readDefaultScreen(undefined, { journeys: {} }), {
+  assert.deepEqual(readDefaultScreen(undefined, { journeys: { inputs: {} } }), {
     screen: "journeys",
     inputs: {},
   });
@@ -469,6 +478,24 @@ test("a screen's name where a playlist's is expected says how to show the screen
     errorOf(() => expandPlaylist(["journeys"], "devices[0].playlist", {}, screens)),
     /devices\[0\]\.playlist\[0\] must name a playlist \(there are none under playlists; for the screen journeys, write screen: journeys\)/,
   );
+});
+
+test("what's wrong with an entry's inputs is warned of when it's read, once", () => {
+  const warnings: string[] = [];
+  const warn = mock.method(console, "warn", (message: string) => warnings.push(message));
+  try {
+    const named = readNamedPlaylists(
+      { travel: [{ screen: "journeys", inputs: { routes: ["Marienplatz", "A -> B"] } }] },
+      screens,
+    );
+    // Expanded again for a device: not repeated
+    devicePlaylist({ playlist: "travel" }, "devices[0]", named, screens, fallback);
+    assert.deepEqual(warnings, [
+      'devices.yaml: playlists.travel[0].inputs: ignoring route "Marienplatz"',
+    ]);
+  } finally {
+    warn.mock.restore();
+  }
 });
 
 test("an unknown screen is left out with a warning, once; defaultScreen when nothing is left", () => {
