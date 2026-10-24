@@ -14,6 +14,8 @@ rm -rf .test
 npx esbuild test/*.test.ts --bundle --platform=node --format=esm \
   --packages=external \
   --outdir=.test --log-level=warning
+# Next to the bundles, where render.ts looks for them, as for the server (see scripts/build)
+cp -R assets/fonts .test/fonts
 
 # Quoted, so Node expands the pattern itself
 node --test ".test/*.test.js"

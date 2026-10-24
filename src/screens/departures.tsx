@@ -7,7 +7,6 @@ import { loadDepartures, TRANSITOUS_CREDITS } from "../sources/transitous.ts";
 import { untilNextMinute } from "../time.ts";
 
 export default defineScreen({
-  orientation: "landscape",
   inputs: {
     // The stop as Transitous names it (it searches, so "Innsbruck Hbf" finds Innsbruck Hauptbahnhof)
     station: { type: "string", default: "Innsbruck Hbf" },
@@ -38,7 +37,7 @@ export default defineScreen({
   /** Valid until the minutes until departure change. */
   ttl: ({ now }) => untilNextMinute(now),
 
-  view({ device, inputs, now, telemetry, data }) {
+  view({ device, size, inputs, now, telemetry, data }) {
     return (
       <DepartureBoard
         title={data.station?.name ?? inputs.station}
@@ -48,6 +47,7 @@ export default defineScreen({
         fresh={Boolean(data.departures) && !data.error}
         now={now}
         timeZone={device.timeZone}
+        size={size}
         telemetry={telemetry}
       />
     );

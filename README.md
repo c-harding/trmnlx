@@ -244,7 +244,7 @@ Each screen's inputs, set per playlist entry under `inputs` (see [Configuration]
 
 ### `mvg-departures`
 
-Departures from a station in Munich, from MVG, as many as fit, in order of their actual departure, each with the next two on its line.
+Departures from a station in Munich, from MVG, as many as fit, in order of their actual departure, each with the next two on its line. In portrait, without the next two, and the time beside the destination (or the notes) where it fits, otherwise under it, so destinations and notes have room.
 
 | Input     | Type   | Default       | Meaning                                                                                                             |
 | --------- | ------ | ------------- | ------------------------------------------------------------------------------------------------------------------- |
