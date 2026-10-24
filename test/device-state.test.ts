@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { parseHours } from "../src/conditions.ts";
 import {
   activePlaylist,
-  buttonStep,
+  buttonAction,
   choosePlaylist,
   currentEntry,
   entriesNearby,
@@ -60,34 +60,65 @@ test("the next check-in is the last one plus the sleep it was sent", () => {
   assert.deepEqual(expectedCheckIn(hallway), new Date("2026-10-12T10:05:00Z"));
 });
 
-test("KEY3: a short press moves on, the special function back, other wakes not at all", () => {
-  assert.equal(buttonStep("EXT0", undefined), 1);
-  assert.equal(buttonStep("EXT1", undefined), 1);
-  assert.equal(buttonStep("button", undefined), 1);
-  assert.equal(buttonStep("button", "true"), -1);
-  assert.equal(buttonStep("timer", undefined), 0);
-  assert.equal(buttonStep(undefined, undefined), 0);
+test("one button: a click moves on, the special function back, other wakes not at all", () => {
+  assert.equal(buttonAction("EXT0", undefined), "next");
+  assert.equal(buttonAction("EXT1", undefined), "next");
+  assert.equal(buttonAction("button", undefined), "next");
+  assert.equal(buttonAction("button", "true"), "back");
+  assert.equal(buttonAction("timer", undefined), undefined);
+  assert.equal(buttonAction(undefined, undefined), undefined);
 });
 
-test("KEY3: headers that don't mean a press", () => {
-  assert.equal(buttonStep("powercycle", undefined), 0);
-  assert.equal(buttonStep("EXT0", "false"), 1);
-  assert.equal(buttonStep("EXT0", "true"), -1);
+test("one button: headers that don't mean a press", () => {
+  assert.equal(buttonAction("powercycle", undefined), undefined);
+  assert.equal(buttonAction("EXT0", "false"), "next");
+  assert.equal(buttonAction("EXT0", "true"), "back");
+});
+
+test("three buttons: each has its own click and hold", () => {
+  assert.equal(buttonAction("EXT1", undefined, "1"), "nextPlaylist");
+  assert.equal(buttonAction("EXT1", "true", "1"), "home");
+  assert.equal(buttonAction("EXT1", undefined, "2"), "back");
+  assert.equal(buttonAction("EXT1", "true", "2"), "first");
+  assert.equal(buttonAction("EXT1", undefined, "3"), "next");
+  assert.equal(buttonAction("EXT1", "true", "3"), "refresh");
+  // An unknown button is the one button
+  assert.equal(buttonAction("EXT1", undefined, "4"), "next");
+  assert.equal(buttonAction("EXT1", "true", "4"), "back");
+  assert.equal(buttonAction("EXT1", undefined, "constructor"), "next");
+  assert.equal(buttonAction("EXT1", "true", "__proto__"), "back");
+  // A timer wake isn't a press, whatever else it says
+  assert.equal(buttonAction("timer", undefined, "1"), undefined);
+});
+
+test("a press that doesn't move counts once per wake too", () => {
+  const d = device("AA:00:00:00:00:60", ["a", "b", "c"]);
+  const at = new Date("2026-10-12T10:00:00Z");
+  moveOn(d, 1, at);
+  pressButton(d, "first", "8123", at);
+  assert.equal(currentEntry(d, at).index, 0);
+  moveOn(d, 1, at);
+  // A retry of the same wake
+  pressButton(d, "first", "8123", new Date(at.getTime() + 17_000));
+  assert.equal(currentEntry(d, at).index, 1);
+  // Refreshing doesn't move
+  pressButton(d, "refresh", "7950", at);
+  assert.equal(currentEntry(d, at).index, 1);
 });
 
 test("a press moves the playlist once, though the firmware retries the request", () => {
   const d = device("AA:00:00:00:00:05", ["a", "b", "c"]);
   const at = new Date("2026-10-12T10:00:00Z");
-  pressButton(d, 1, "8123", at);
-  pressButton(d, 1, "8123", new Date(at.getTime() + 17_000));
+  pressButton(d, "next", "8123", at);
+  pressButton(d, "next", "8123", new Date(at.getTime() + 17_000));
   assert.equal(currentEntry(d).index, 1);
   // Another wake, or the same Wake-Time much later, is another press
-  pressButton(d, 1, "7950", new Date(at.getTime() + 60_000));
-  pressButton(d, 1, "7950", new Date(at.getTime() + 60 * 60_000));
+  pressButton(d, "next", "7950", new Date(at.getTime() + 60_000));
+  pressButton(d, "next", "7950", new Date(at.getTime() + 60 * 60_000));
   assert.equal(currentEntry(d).index, 0);
   // Without Wake-Time, every request counts
-  pressButton(d, -1, undefined, at);
-  pressButton(d, -1, undefined, at);
+  pressButton(d, "back", undefined, at);
+  pressButton(d, "back", undefined, at);
   assert.equal(currentEntry(d).index, 1);
 });
 
@@ -97,32 +128,32 @@ test("a press after Next on the screen page shows the entry chosen there", () =>
   moveOn(d, 1);
   moveOn(d, 1);
   // The device still shows a: a short press shows c, as chosen on the page
-  pressButton(d, 1, "1");
+  pressButton(d, "next", "1");
   assert.equal(currentEntry(d).entry.screen, "c");
   recordCheckIn(d, 300, 2);
-  pressButton(d, 1, "2");
+  pressButton(d, "next", "2");
   assert.equal(currentEntry(d).entry.screen, "d");
   recordCheckIn(d, 300, 3);
   // Going back is from the entry the device shows (d), not the one chosen on the page (a)
   moveOn(d, 1);
-  pressButton(d, -1, "3");
+  pressButton(d, "back", "3");
   assert.equal(currentEntry(d).entry.screen, "c");
 });
 
 test("a press: a retry after the page's choice stays put, back from the device's entry, no check-in yet", () => {
   const d = device("AA:00:00:00:00:07", ["a", "b", "c", "d"]);
   // No check-in recorded: a press moves from the current entry
-  pressButton(d, 1, "1");
+  pressButton(d, "next", "1");
   assert.equal(currentEntry(d).entry.screen, "b");
   recordCheckIn(d, 300, 1);
   moveOn(d, 1);
   moveOn(d, 1);
   // The device shows b, the page chose d: a short press shows d, and its retry doesn't move on
-  pressButton(d, 1, "2");
-  pressButton(d, 1, "2");
+  pressButton(d, "next", "2");
+  pressButton(d, "next", "2");
   assert.equal(currentEntry(d).entry.screen, "d");
   // Back is from b, the device's entry
-  pressButton(d, -1, "3");
+  pressButton(d, "back", "3");
   assert.equal(currentEntry(d).entry.screen, "a");
 });
 
@@ -161,7 +192,7 @@ test("a press gives the entry it moves to its full duration", () => {
   currentEntry(d, at(0));
   moveOn(d, 1, at(50));
   assert.equal(untilMove(d, at(50)), 60);
-  pressButton(d, 1, undefined, at(100));
+  pressButton(d, "next", undefined, at(100));
   assert.equal(currentEntry(d, at(100)).index, 0);
   assert.equal(untilMove(d, at(100)), 60);
 });
@@ -171,7 +202,7 @@ test("a press after a duration ran out shows that entry, as after the screen pag
   currentEntry(d, at(0));
   recordCheckIn(d, 60, 0, at(0));
   // The device still shows 0; its duration is up: a short press shows 1, with its full duration
-  pressButton(d, 1, "1", at(70));
+  pressButton(d, "next", "1", at(70));
   assert.equal(currentEntry(d, at(70)).index, 1);
   assert.equal(untilMove(d, at(70)), 60);
 });
@@ -260,7 +291,7 @@ test("a short press after the default screen shows the entry that started applyi
   const d = windows("AA:00:00:00:00:24", ["Mo-Fr 06:30-09:00", "Mo-Fr 06:30-09:00"]);
   recordCheckIn(d, 60, currentEntry(d, thu("06:00")).index, thu("06:00"));
   // The device was sent the default screen; the window opens, and a press shows the first entry
-  pressButton(d, 1, "1", thu("06:31"));
+  pressButton(d, "next", "1", thu("06:31"));
   assert.equal(currentEntry(d, thu("06:31")).index, 0);
 });
 

@@ -423,18 +423,43 @@ export function goHome(device: PlaylistDevice, now = new Date()) {
   switchPlaylist(device, 0, now);
 }
 
-// What woke the device when it was the button (KEY3 on the 7.5" DIY kit), by chip: Update-Source is the
-// ESP-IDF wake cause, "EXT0" on the S3 build, "EXT1" on an ESP32, "button" (GPIO) on the C3-based OG
+// What woke the device when it was a button, by chip: Update-Source is the ESP-IDF wake cause,
+// "EXT0" on the S3 build, "EXT1" on an ESP32 and on the S3 build of the three-button fork of the
+// firmware, "button" (GPIO) on the C3-based OG
 const BUTTON_WAKES = ["EXT0", "EXT1", "button"];
 
+/** What a button press does (see buttonAction). */
+export type ButtonAction = "next" | "back" | "nextPlaylist" | "home" | "first" | "refresh";
+
+// By the Button header (sent by the three-button fork of the firmware for the 7.5" DIY kit): for a
+// click, then for a hold
+const BUTTON_ACTIONS: Record<string, [ButtonAction, ButtonAction]> = {
+  "1": ["nextPlaylist", "home"],
+  "2": ["back", "first"],
+  "3": ["next", "refresh"],
+};
+
 /**
- * How far a check-in moves the playlist, from its headers: back one for the button's special
- * function (a double click or a 1–5 s hold, sent as special_function: true), on one for a short
- * press (a wake by the button), otherwise not at all.
+ * What a check-in's button press does, from its headers, or undefined if a button didn't wake the
+ * device. A hold is the button's special function (a double click or a 1–5 s hold, sent as
+ * special_function: true); anything else from a button is a click. With a `Button` header, each of
+ * the DIY kit's three buttons has its own pair; without one (the stock firmware's one button), a
+ * click moves on and a hold back.
  */
-export function buttonStep(updateSource: string | undefined, specialFunction: string | undefined) {
-  if (specialFunction === "true") return -1;
-  return updateSource !== undefined && BUTTON_WAKES.includes(updateSource) ? 1 : 0;
+export function buttonAction(
+  updateSource: string | undefined,
+  specialFunction: string | undefined,
+  button?: string,
+): ButtonAction | undefined {
+  const hold = specialFunction === "true";
+  if (!hold && (updateSource === undefined || !BUTTON_WAKES.includes(updateSource)))
+    return undefined;
+  // Own keys only: "constructor" isn't a button
+  const [click, held]: [ButtonAction, ButtonAction] =
+    button !== undefined && Object.hasOwn(BUTTON_ACTIONS, button)
+      ? BUTTON_ACTIONS[button]
+      : ["next", "back"];
+  return hold ? held : click;
 }
 
 // The firmware retries a failed /api/display (an HTTP error or a 15 s timeout) up to 5 times, 2 s
@@ -442,15 +467,16 @@ export function buttonStep(updateSource: string | undefined, specialFunction: st
 const RETRY_WINDOW_MS = 2 * 60 * 1000;
 
 /**
- * Moves the playlist for a button press, from the entry the device shows: if the screen page changed
- * the entry since the device's last check-in, a short press shows the entry chosen there, and going
- * back is from the entry on the device. Once per wake: retries repeat the press's headers. `wake`
- * is the Wake-Time header (how long the device's previous wake took, in ms), the same in a wake's
- * retries but almost never in two wakes; without it, every request counts.
+ * Carries out a button press (see buttonAction). Moving on or back is from the entry the device
+ * shows: if the screen page changed the entry since the device's last check-in, a short press shows
+ * the entry chosen there, and going back is from the entry on the device. Once per wake: retries
+ * repeat the press's headers. `wake` is the Wake-Time header (how long the device's previous wake
+ * took, in ms), the same in a wake's retries but almost never in two wakes; without it, every
+ * request counts. `refresh` doesn't move: the caller reloads the data.
  */
 export function pressButton(
   device: PlaylistDevice,
-  step: number,
+  action: ButtonAction,
   wake: string | undefined,
   at = new Date(),
 ) {
@@ -458,6 +484,25 @@ export function pressButton(
   const last = state.press;
   if (wake && last?.wake === wake && at.getTime() - last.at.getTime() < RETRY_WINDOW_MS) return;
   if (wake) state.press = { wake, at };
+  switch (action) {
+    case "next":
+      return moveFromShown(device, 1, at);
+    case "back":
+      return moveFromShown(device, -1, at);
+    case "nextPlaylist":
+      return nextPlaylist(device, at);
+    case "home":
+      return goHome(device, at);
+    case "first":
+      return moveToFirst(device, at);
+    case "refresh":
+      return;
+  }
+}
+
+/** Moves the playlist on (1) or back (-1) for a press, from the entry the device shows. */
+function moveFromShown(device: PlaylistDevice, step: number, at: Date) {
+  const state = stateOf(device);
   const shown = state.checkIn?.shown;
   const chosen = currentEntry(device, at).index;
   if (shown === undefined || chosen < 0 || shown === chosen || (shown < 0 && step < 0))

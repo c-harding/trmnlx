@@ -26,7 +26,7 @@ A server for [TRMNL](https://trmnl.com) e-ink displays, in place of TRMNL's own 
 | `strava`         | One of your latest Strava activities: its route on a map, its stats, its elevation profile with named summits, and a QR code to it |
 | `placeholder`    | The default, for a device with nothing else to show                                                                                |
 
-**Playlists**: a device shows its screens in turn, each for a `duration` and only `when` it applies (e.g. departures on weekday mornings, in OpenStreetMap's [opening-hours syntax](https://wiki.openstreetmap.org/wiki/Key:opening_hours/specification), with holidays and sunrise). The device's button moves on or back. A device can have several playlists to switch between.
+**Playlists**: a device shows its screens in turn, each for a `duration` and only `when` it applies (e.g. departures on weekday mornings, in OpenStreetMap's [opening-hours syntax](https://wiki.openstreetmap.org/wiki/Key:opening_hours/specification), with holidays and sunrise). The device's button moves on or back; with a three-button fork of the firmware, the 7.5" DIY kit's three buttons also switch playlists, go back to the start and refresh. A device can have several playlists to switch between.
 
 **A page in the browser** for each device, behind a login: what it shows now, as it looks on the display, with buttons to move its playlist on or back and to switch playlists, its live logs (what it reports after a failure, and each check-in), and connecting its Strava account.
 
@@ -192,7 +192,14 @@ Each entry has these fields:
 - **Shuffling**: `shuffle: true` on an include plays its entries in a random order, new each round (each entry once per round); the rest of the playlist keeps its order.
 - **Holidays**: `PH` (public holidays) and `SH` (school holidays) need a `location`, at the top level or per device: `country` as a code such as `de` or `at`, and for `SH` the `state` as OpenStreetMap names it (`Bayern`, `Tirol`). Holidays of part of a state count for all of it: in Bavaria, the Augsburger Hohes Friedensfest (8 August) counts in Munich too; a later rule turns a day back on: `Mo-Fr 06:30-09:00; PH off; Aug 08 Mo-Fr 06:30-09:00`. School holidays are known a few years ahead (e.g. Tirol's until 2029); past that, an entry with `SH` doesn't apply, and the error is logged.
 - **The sun**: `sunrise`, `sunset`, `dawn` and `dusk` (civil twilight), also with offsets such as `(sunrise-01:00)-sunrise` or `sunset-(sunset+00:30)`, need the location's `lat` and `lon`.
-- **Moving through it**: a device starts at its playlist's first entry, and moves on when the entry's `duration` runs out or its `when` stops applying, to the next entry that applies. The screen page's Prev and Next move it too, and so does the device's button: a short press goes on, a double click or a 1–5 s hold goes back. Either way the entry shown gets its full `duration`.
+- **Moving through it**: a device starts at its playlist's first entry, and moves on when the entry's `duration` runs out or its `when` stops applying, to the next entry that applies. The screen page's Prev and Next move it too, and so does the device's button: a short press goes on, a double click or a 1–5 s hold goes back. Either way the entry shown gets its full `duration`. With the three-button fork of the firmware on the 7.5" DIY kit, each button has a click and a hold (a double click or a 1–5 s hold):
+
+  | Button  | Click                                                                                   | Hold                                                      |
+  | ------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+  | BUTTON1 | the next playlist (wrapping around), or the same one from the start if there's no other | home: the device's own playlist, from its first entry     |
+  | BUTTON2 | the previous entry                                                                      | the first entry                                           |
+  | BUTTON3 | the next entry                                                                          | refresh now: the current entry with its data loaded again |
+
 - **Inputs** are checked against the screen's definitions (see [Screens](#screens)): an unknown input or a value of the wrong type (e.g. `routes` written as one string instead of a list) stops the server with a message saying where. Write lists as block lists (`- …` per line): routes and hide rules then need no quotes, while on one line (`[…]`) the brackets in `-[…]>` confuse YAML. Quote anything starting with `!` (a YAML tag) or containing `: ` (a key).
 
 ### Battery

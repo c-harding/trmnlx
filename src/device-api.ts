@@ -8,9 +8,10 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { findDeviceByMac, serverDomain, setupEnabled, type Device } from "./config.ts";
 import { authenticateDevice, deviceToken, friendlyId } from "./device-auth.ts";
 import { renderPng } from "./render.ts";
-import { renderDeviceScreen, warmDeviceScreens } from "./screen.ts";
+import { renderDeviceScreen, warmAtWindowChanges, warmDeviceScreens } from "./screen.ts";
 import { Paired } from "./screens/paired.tsx";
-import { buttonStep, pressButton, recordCheckIn } from "./device-state.ts";
+import { describePress, readPress, renderForPress, specialFunctionFields } from "./button-press.ts";
+import { pressButton, recordCheckIn } from "./device-state.ts";
 import { firmwareLogEntries, logEntry, serverLog } from "./logs.ts";
 import { recordTelemetry } from "./telemetry.ts";
 
@@ -97,12 +98,6 @@ deviceApi.get("/setup.png", async (req, res) => {
   res.type("png").send(pairedPng);
 });
 
-// The button's special function (double click or 1–5 s hold) that the firmware is told to use, and
-// that the server treats as "back": the firmware runs whichever one the server last sent, and
-// guest_mode is the one that downloads image_url and takes refresh_rate like a normal check-in.
-// (rewind would fit by name, but only redraws the device's previous image from flash.)
-const BACK_FUNCTION = "guest_mode";
-
 // The shortest sleep we ask for, e.g. when a request arrives just before the screen changes
 const MIN_REFRESH_RATE = 5;
 
@@ -121,12 +116,14 @@ deviceApi.get("/api/display", requireDevice, async (req, res: DeviceResponse) =>
   const device = res.locals.device;
   // Before rendering, so the screen shows the readings from this very wake
   recordTelemetry(device, req);
-  // KEY3: a short press moves to the next playlist entry, the special function back to the previous
-  const step = buttonStep(req.get("Update-Source"), req.get("special_function"));
-  if (step) pressButton(device, step, req.get("Wake-Time"));
+  // A button press: by default a click moves to the next playlist entry, a hold back to the previous
+  const press = readPress((name) => req.get(name));
+  if (press) pressButton(device, press.action, req.get("Wake-Time"));
+  // Another playlist's `when` windows, as after a switch on the screen page
+  if (press?.action === "nextPlaylist" || press?.action === "home") warmAtWindowChanges(device);
   let rendered;
   try {
-    rendered = await renderDeviceScreen(device);
+    rendered = await renderForPress(press, () => renderDeviceScreen(device));
   } catch (error) {
     serverLog(device, "error", `Rendering failed: ${(error as Error).message}`);
     throw error;
@@ -136,14 +133,14 @@ deviceApi.get("/api/display", requireDevice, async (req, res: DeviceResponse) =>
   const filename = createHash("sha256").update(png).digest("hex").slice(0, 16);
   rememberImage(device, filename, png);
   const sleep = refreshRate(req, device, ttl);
-  // So the screen page can say when the device will pick up a change, and KEY3 knows what the
+  // So the screen page can say when the device will pick up a change, and a press knows what the
   // device shows: what it was sent, as the firmware doesn't confirm it. (A Next pressed while this
   // rendered isn't in this image: it only shows from the check-in after.)
   recordCheckIn(device, sleep, index);
   serverLog(
     device,
     "info",
-    `Checked in${step ? (step > 0 ? " (next)" : " (back)") : ""}: sent ${screen} (entry ${index + 1}), ${png.length} bytes, sleeping ${sleep} s`,
+    `Checked in${press ? ` (${describePress(press)})` : ""}: sent ${screen} (entry ${index + 1}), ${png.length} bytes, sleeping ${sleep} s`,
     {
       image: filename,
       ...(req.get("Battery-Voltage") && { "battery (V)": String(req.get("Battery-Voltage")) }),
@@ -162,9 +159,7 @@ deviceApi.get("/api/display", requireDevice, async (req, res: DeviceResponse) =>
     update_firmware: false,
     firmware_url: null,
     reset_firmware: false,
-    // Saved by the firmware for the next special function; answering one, it needs its name here
-    special_function: BACK_FUNCTION,
-    ...(step < 0 && { action: BACK_FUNCTION }),
+    ...specialFunctionFields(press),
     // A full refresh on every update, rather than the partial refreshes the firmware uses for
     // black-and-white images (which flash less, but leave traces on the DIY kit)
     maximum_compatibility: device.fullRefresh,

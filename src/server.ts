@@ -115,7 +115,7 @@ function playlistStatus(device: Device): PlaylistStatus {
   };
 }
 
-// Move the device's playlist on or back, as KEY3 does; the device shows it from its next check-in
+// Move the device's playlist on or back, as the device's button does; the device shows it from its next check-in
 for (const [path, step] of [
   ["/next", 1],
   ["/previous", -1],
