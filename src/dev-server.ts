@@ -407,6 +407,14 @@ form.addEventListener("submit", (event) => {
   event.preventDefault();
   render();
 });
+// In a list's textarea, where Enter starts a new line, Cmd-Enter (Ctrl-Enter elsewhere) loads, as
+// Enter does in the other fields
+form.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
+  if (event.target.tagName !== "TEXTAREA") return;
+  event.preventDefault();
+  form.requestSubmit();
+});
 
 // A deep link's fields, unless it names an entry (see loadConfig above)
 if (!entryInUrl) applyQuery();
