@@ -95,10 +95,10 @@ function renderParams(group, entry, rotation) {
   return params;
 }
 
-// A screen's rendering into its link: the PNG, with its credits (X-Credits, as on the main page) as
-// links after the caption's label (from one of a row's images: they're the same); or, if it couldn't
-// be rendered, the dev server's message (sent as text) in its rectangle
-async function renderInto(link, caption, url, label, rotation, credited) {
+// A screen's rendering into its link: the PNG, resolving to its credits (X-Credits, as on the main
+// page); or, if it couldn't be rendered, the dev server's message (sent as text) in its rectangle,
+// resolving to none
+async function renderInto(link, url, label, rotation) {
   const img = document.createElement("img");
   [img.width, img.height] = sizeOf(rotation);
   img.alt = label;
@@ -116,15 +116,7 @@ async function renderInto(link, caption, url, label, rotation, credited) {
     if (!res.ok) return fail("Couldn't render it: " + (await res.text()));
     img.src = URL.createObjectURL(await res.blob());
     // Sent URI-encoded, as header values can't take all of Unicode
-    const credits = credited ? JSON.parse(decodeURIComponent(res.headers.get("X-Credits") ?? "%5B%5D")) : [];
-    credits.forEach(({ text, url }, i) => {
-      const credit = document.createElement("a");
-      credit.href = url;
-      credit.textContent = text;
-      caption.append(i === 0 ? " · " : ", ", credit);
-    });
-    // The whole caption on hover, in case it's cut off
-    caption.title = caption.textContent;
+    return JSON.parse(decodeURIComponent(res.headers.get("X-Credits") ?? "%5B%5D"));
   } catch (error) {
     fail("Couldn't render it: " + error.message);
   } finally {
@@ -144,15 +136,34 @@ function showGroup(group) {
     // One image per rotation, each linking to the main page with it
     const images = document.createElement("div");
     images.className = "images";
-    rotations.forEach((rotation, k) => {
+    const rendered = rotations.map((rotation) => {
       const link = document.createElement("a");
       link.className = "screen";
       const [width, height] = sizeOf(rotation);
       link.style.setProperty("--w", width);
       link.style.setProperty("--h", height);
       link.href = "/?entry=" + encodeURIComponent(group.id + "/" + (i + 1)) + (rotation === "0" ? "" : "&rotation=" + rotation);
-      renderInto(link, caption, "/render?" + renderParams(group, entry, rotation), entry.label, rotation, k === 0);
       images.append(link);
+      return renderInto(link, "/render?" + renderParams(group, entry, rotation), entry.label, rotation);
+    });
+    // The credits after the caption's label, as links (plain text without a url): those of every
+    // image in the row, in its order, each once (a map's are the same either way up, but not its zoom)
+    Promise.all(rendered).then((lists) => {
+      const seen = new Set();
+      lists.flat().filter(Boolean).forEach(({ text, url }) => {
+        const key = JSON.stringify([text, url ?? ""]);
+        if (seen.has(key)) return;
+        let credit = text;
+        if (url) {
+          credit = document.createElement("a");
+          credit.href = url;
+          credit.textContent = text;
+        }
+        caption.append(seen.size === 0 ? " · " : ", ", credit);
+        seen.add(key);
+      });
+      // The whole caption on hover, in case it's cut off
+      caption.title = caption.textContent;
     });
     const figure = document.createElement("figure");
     figure.style.setProperty("--row", rowWidth);

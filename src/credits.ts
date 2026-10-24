@@ -1,4 +1,5 @@
-// A screen's credits (see Credit in define-screen.ts) as links under its preview in the browser: on
+// A screen's credits (see Credit in define-screen.ts) as links (plain text without a url) under its
+// preview in the browser: on
 // the screen page and in the dev server. Both put `<p id="credits">` under the preview and call
 // showCredits (from CREDITS_SCRIPT) with the credits of each image they show.
 import type { Credit } from "./define-screen.ts";
@@ -11,7 +12,9 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (c) => `&#${c.ch
  */
 export const creditsHtml = (credits: Credit[]) =>
   `<p id="credits" style="min-height: 1lh">${credits
-    .map(({ text, url }) => `<a href="${escapeHtml(url)}">${escapeHtml(text)}</a>`)
+    .map(({ text, url }) =>
+      url ? `<a href="${escapeHtml(url)}">${escapeHtml(text)}</a>` : escapeHtml(text),
+    )
     .join(" · ")}</p>`;
 
 /**
@@ -23,10 +26,13 @@ function showCredits(credits) {
   const line = document.getElementById("credits");
   line.replaceChildren(
     ...credits.flatMap(({ text, url }, i) => {
-      const link = document.createElement("a");
-      link.href = url;
-      link.textContent = text;
-      return i ? [" · ", link] : [link];
+      let credit = text;
+      if (url) {
+        credit = document.createElement("a");
+        credit.href = url;
+        credit.textContent = text;
+      }
+      return i ? [" · ", credit] : [credit];
     }),
   );
 }`;

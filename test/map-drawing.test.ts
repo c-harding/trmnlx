@@ -3,9 +3,11 @@ import { test } from "node:test";
 import {
   buildMapSvg,
   projection,
+  spanPoints,
   tilesFor,
   tileZoom,
   worldPixel,
+  zoomShowing,
   type MapView,
   type PlacedTile,
   type TileFeature,
@@ -387,4 +389,51 @@ test("buildMapSvg draws roads dark gray like railways with grayRoads", () => {
   const gray = buildMapSvg({ ...view, grayRoads: true }, [{ tile, features }]);
   assert.doesNotMatch(gray, /stroke="#000"/);
   assert.match(gray, /stroke="#555"/);
+});
+
+test("a span's points: half its width west and east, half its height north and south", () => {
+  assert.deepEqual(spanPoints(48, 11, 0, 0), []);
+  const [west, east, north, south] = spanPoints(48, 11, 10, 6);
+  // 5 km along the line of latitude is more degrees of longitude than at the equator
+  assert.ok(Math.abs(east.lon - 11 - 5 / (111.195 * Math.cos((48 * Math.PI) / 180))) < 1e-3);
+  assert.equal(west.lat, 48);
+  assert.ok(Math.abs(11 - west.lon - (east.lon - 11)) < 1e-12);
+  assert.ok(Math.abs(north.lat - 48 - 3 / 111.195) < 1e-3);
+  assert.equal(north.lon, 11);
+  assert.ok(Math.abs(48 - south.lat - (north.lat - 48)) < 1e-12);
+});
+
+test("the zoom that shows a span: its points just in frame, the tighter of width and height", () => {
+  const [width, height] = [480, 742];
+  const points = spanPoints(48.14, 11.58, 10, 10);
+  const zoom = zoomShowing(48.14, 11.58, width, height, points);
+  const { toPixel } = projection({ lat: 48.14, lon: 11.58, zoom, width, height });
+  const pixels = points.map((p) => toPixel(p.lat, p.lon));
+  // Every point inside, and one of them on the edge: in portrait, the width decides
+  for (const { x, y } of pixels)
+    assert.ok(x >= -1e-6 && x <= width + 1e-6 && y >= -1e-6 && y <= height + 1e-6);
+  assert.ok(Math.abs(pixels[0].x) < 1e-6 && Math.abs(pixels[1].x - width) < 1e-6);
+  // In landscape, the height decides: zoomed out further than the width alone would need
+  const landscape = zoomShowing(48.14, 11.58, 800, 422, points);
+  assert.ok(landscape < zoomShowing(48.14, 11.58, 800, 422, spanPoints(48.14, 11.58, 10, 0)));
+  assert.equal(zoomShowing(48.14, 11.58, 800, 422, []), Infinity);
+});
+
+test("a map screen's view: a given zoom as it is, a span's rounded down so its points stay in frame", async () => {
+  const { mapViewFor } = await import("../src/components/map-image.tsx");
+  const frame = { lat: 54.9, lon: -3.2, zoom: 5.001, widthKm: 0, heightKm: 0 };
+  const landscape = { width: 800, height: 480 };
+  // Kept, so zoom 6's tiles (see tileZoom) aren't lost to rounding
+  assert.equal(mapViewFor(frame, landscape, 12).zoom, 5.001);
+  assert.equal(tileZoom(mapViewFor(frame, landscape, 12).zoom), 6);
+  // Nothing given: the default
+  assert.equal(mapViewFor({ ...frame, zoom: 0 }, landscape, 12).zoom, 12);
+  // A span: a hundredth at most, and its points inside
+  const view = mapViewFor({ ...frame, zoom: 0, widthKm: 100 }, landscape, 12);
+  assert.equal(view.zoom, Math.floor(view.zoom * 100) / 100);
+  const { toPixel } = projection(view);
+  for (const point of spanPoints(view.lat, view.lon, 100, 0)) {
+    const { x } = toPixel(point.lat, point.lon);
+    assert.ok(x >= 0 && x <= view.width, `${x}`);
+  }
 });

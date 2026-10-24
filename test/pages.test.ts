@@ -159,6 +159,11 @@ test("credits are linked under the preview, escaped", () => {
   );
   // Without any, still there, keeping its line
   assert.equal(creditsHtml([]), '<p id="credits" style="min-height: 1lh"></p>');
+  // Without a url, plain text
+  assert.equal(
+    creditsHtml([{ text: "Landscape: 19.0 × 10.0 km at zoom 12.10" }]),
+    '<p id="credits" style="min-height: 1lh">Landscape: 19.0 × 10.0 km at zoom 12.10</p>',
+  );
   assert.equal(
     creditsHtml([{ text: "<b>", url: '"x' }]),
     '<p id="credits" style="min-height: 1lh"><a href="&#34;x">&#60;b&#62;</a></p>',

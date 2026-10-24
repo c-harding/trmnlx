@@ -30,13 +30,21 @@ devices:
     #       title: München
     #       lat: 48.1374
     #       lon: 11.5755
-    #       zoom: 12.1  # Fractions allowed; drawn once and kept in state/maps/
+    #       widthKm: 10  # At least this far across and down, either way up the device hangs;
+    #       heightKm: 9  #   drawn once per size and kept in state/maps/
     #   - screen: map
     #     inputs:
     #       title: Innsbruck
     #       lat: 47.2687
     #       lon: 11.3933
-    #       zoom: 13  # A smaller city: closer in
+    #       zoom: 13  # Or a zoom, as on web maps (fractions allowed): the same scale either way up
+    #   - screen: contours  # The land's shape in contour lines, and the water
+    #     inputs:
+    #       title: Chamonix
+    #       lat: 45.9237
+    #       lon: 6.8694
+    #       widthKm: 10  # As for map
+    #       heightKm: 8
     #   - playlist: travel  # Includes a named playlist; just `- travel` does too
     #     duration: 5m  # For the included entries without their own
     #     shuffle: true  # Plays the included entries in a random order, new each round

@@ -1,30 +1,35 @@
 // A contour map: the land's shape in contour lines, with its water, without roads or railways, under
 // the place's name. Drawn once per place like the street map (see sources/map.ts, style "contours"):
 // water from OpenStreetMap data, elevations from Mapterhorn.
-import { Header, HEADER_HEIGHT_WITHOUT_RULE, PADDING_X, PADDING_Y } from "../components/header.tsx";
+import { Header, PADDING_X, PADDING_Y } from "../components/header.tsx";
+import { MapImage, mapViewFor, viewCredit } from "../components/map-image.tsx";
 import { textSize } from "../components/type.ts";
 import { defineScreen } from "../define-screen.ts";
-import { LANDSCAPE } from "../rotation.ts";
 import { loadMap } from "../sources/map.ts";
 import { TERRAIN_ATTRIBUTION_URL } from "../sources/terrain-tiles.ts";
 
 // As on the street map: the header without battery, clock or rule, the map edge to edge below it
-const MAP_HEIGHT = LANDSCAPE.height - PADDING_Y - HEADER_HEIGHT_WITHOUT_RULE;
+// (see mapViewFor). Without a zoom or span
+const DEFAULT_ZOOM = 12.5;
 
 export default defineScreen({
-  orientation: "landscape",
   inputs: {
     // Shown above the map
     title: { type: "string", default: "Chamonix" },
     // The map's centre
     lat: { type: "number", default: 45.9237 },
     lon: { type: "number", default: 6.8694 },
-    // As on web maps (and the street map)
-    zoom: { type: "number", default: 12.5 },
+    // As on web maps, and/or how far across and down it shows at least (km), as on the street map:
+    // the lowest zoom of those given wins. 0: not given; none of them: zoom 12.5
+    zoom: { type: "number", default: 0 },
+    widthKm: { type: "number", default: 0 },
+    heightKm: { type: "number", default: 0 },
     // Metres between contour lines, e.g. 100 for an island next to steep mountains, which would
     // otherwise decide; 0: by how steep the land is (see slopeInterval in contours.ts). At least 5,
     // so a typo can't ask for thousands of lines
     contours: { type: "number", default: 0 },
+    // For checking a span: its lines of latitude and longitude drawn on the map
+    guides: { type: "boolean", default: false },
   },
 
   // In the browser's lists, e.g. "contours: Chamonix"
@@ -33,12 +38,8 @@ export default defineScreen({
   dependencies: {
     map: [
       loadMap,
-      ({ inputs }) => ({
-        lat: Math.min(85, Math.max(-85, inputs.lat)),
-        lon: inputs.lon,
-        zoom: Math.min(20, Math.max(1, inputs.zoom)),
-        width: LANDSCAPE.width,
-        height: MAP_HEIGHT,
+      ({ inputs, size }) => ({
+        ...mapViewFor(inputs, size, DEFAULT_ZOOM),
         style: "contours" as const,
         // Only when given, so maps by the zoom keep their saved files
         ...(inputs.contours > 0 && { contourInterval: Math.max(5, inputs.contours) }),
@@ -52,7 +53,8 @@ export default defineScreen({
   ttl: () => Infinity,
 
   // Linked in the browser, while a map is shown; on the screen, the header says the same (see below)
-  credits: ({ data }) =>
+  // With the guides on, also the view's zoom and size (see viewCredit)
+  credits: ({ inputs, size, data }) =>
     data.png
       ? [
           { text: "© OpenFreeMap", url: "https://openfreemap.org/" },
@@ -60,17 +62,18 @@ export default defineScreen({
           { text: "© OpenStreetMap", url: "https://www.openstreetmap.org/copyright" },
           // Mapterhorn's sources, several under CC BY (Bavaria, Austria, Italy, …), listed there
           { text: "Elevation: Mapterhorn", url: TERRAIN_ATTRIBUTION_URL },
+          ...(inputs.guides ? [viewCredit(mapViewFor(inputs, size, DEFAULT_ZOOM))] : []),
         ]
       : [],
 
-  view({ inputs, data }) {
+  view({ inputs, size, data }) {
     return (
       <div
         style={{
           display: "flex",
           flexDirection: "column",
-          width: LANDSCAPE.width,
-          height: LANDSCAPE.height,
+          width: size.width,
+          height: size.height,
           background: "#fff",
           fontFamily: "Noto Sans",
         }}
@@ -101,27 +104,12 @@ export default defineScreen({
             </div>
           </Header>
         </div>
-        {data.png ? (
-          <img
-            src={`data:image/png;base64,${data.png.toString("base64")}`}
-            width={LANDSCAPE.width}
-            height={MAP_HEIGHT}
-          />
-        ) : (
-          <div
-            style={{
-              display: "flex",
-              flexGrow: 1,
-              alignItems: "center",
-              justifyContent: "center",
-              ...textSize(21),
-              padding: 40,
-              textAlign: "center",
-            }}
-          >
-            {`Map unavailable: ${data.error}`}
-          </div>
-        )}
+        <MapImage
+          map={data}
+          view={mapViewFor(inputs, size, DEFAULT_ZOOM)}
+          frame={inputs}
+          guides={inputs.guides}
+        />
       </div>
     );
   },

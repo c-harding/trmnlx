@@ -83,7 +83,8 @@ export interface ViewProps<I extends InputDefinitions, D> extends ScreenProps<I>
 /** A credit for what a screen shows (e.g. map data), linked in the browser under its preview. */
 export interface Credit {
   text: string;
-  url: string;
+  /** Without one, plain text: e.g. a map's zoom and size, for checking (see viewCredit) */
+  url?: string;
 }
 
 interface CommonDefinition<I extends InputDefinitions, D> {

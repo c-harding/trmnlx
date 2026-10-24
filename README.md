@@ -301,22 +301,26 @@ The next connections on one to four routes, from Transitous: one route fills the
 
 A street map like a printed one: roads black, railways and airports dark gray, water light gray.
 
-| Input        | Type   | Default              | Meaning                                                                                                 |
-| ------------ | ------ | -------------------- | ------------------------------------------------------------------------------------------------------- |
-| `title`      | string | `München`            | Shown above the map                                                                                     |
-| `lat`, `lon` | number | `48.1374`, `11.5755` | The map's centre                                                                                        |
-| `zoom`       | number | `12.1`               | As on web maps, fractions allowed: 14 shows about 5 km across in Munich, each step one more halves that |
+| Input                 | Type    | Default              | Meaning                                                                                                                                                        |
+| --------------------- | ------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `title`               | string  | `München`            | Shown above the map                                                                                                                                            |
+| `lat`, `lon`          | number  | `48.1374`, `11.5755` | The map's centre                                                                                                                                               |
+| `zoom`                | number  | `0`                  | As on web maps, fractions allowed: 14 shows about 5 km across in Munich, each step one more halves that. `0`: not given                                        |
+| `widthKm`, `heightKm` | number  | `0`, `0`             | At least this far across and down (km), either way up: the points half of it west and east (north and south) of the centre are always in frame. `0`: not given |
+| `guides`              | boolean | `false`              | Draws the lines of longitude and latitude through those points, and puts the map's zoom and size in the credits under the preview: for checking a span         |
+
+The map takes the lowest zoom of those `zoom`, `widthKm` and `heightKm` ask for; with none of them, zoom 12.1. So `widthKm: 10` shows 10 km across in landscape and portrait alike (and more down in portrait), where a `zoom` alone shows the same scale either way up, 60% as wide in portrait.
 
 ### `contours`
 
 A contour map: the land's shape in contour lines, and the water over them.
 
-| Input        | Type   | Default             | Meaning                                                                 |
-| ------------ | ------ | ------------------- | ----------------------------------------------------------------------- |
-| `title`      | string | `Chamonix`          | Shown above the map                                                     |
-| `lat`, `lon` | number | `45.9237`, `6.8694` | The map's centre                                                        |
-| `zoom`       | number | `12.5`              | As for `map`                                                            |
-| `contours`   | number | `0`                 | Metres between contour lines, at least 5; `0`: by how steep the land is |
+| Input                                   | Type   | Default                | Meaning                                                                 |
+| --------------------------------------- | ------ | ---------------------- | ----------------------------------------------------------------------- |
+| `title`                                 | string | `Chamonix`             | Shown above the map                                                     |
+| `lat`, `lon`                            | number | `45.9237`, `6.8694`    | The map's centre                                                        |
+| `zoom`, `widthKm`, `heightKm`, `guides` |        | `0`, `0`, `0`, `false` | As for `map`; with none of the first three, zoom 12.5                   |
+| `contours`                              | number | `0`                    | Metres between contour lines, at least 5; `0`: by how steep the land is |
 
 ### `weather`
 

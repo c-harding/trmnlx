@@ -141,6 +141,53 @@ export function projection(view: MapView): Projection {
   };
 }
 
+// The Earth's mean radius (m), for distances on it
+const EARTH_RADIUS = 6_371_008.8;
+
+/**
+ * The points `widthKm` / 2 west and east of a place (on its line of latitude) and `heightKm` / 2
+ * north and south of it (on its line of longitude), for each that's given (more than 0).
+ */
+export function spanPoints(lat: number, lon: number, widthKm: number, heightKm: number) {
+  const points: { lat: number; lon: number }[] = [];
+  if (widthKm > 0) {
+    // Along the line of latitude, which is shorter towards the poles
+    const dLon = (widthKm * 500) / (EARTH_RADIUS * Math.cos(lat * RADIANS)) / RADIANS;
+    points.push({ lat, lon: lon - dLon }, { lat, lon: lon + dLon });
+  }
+  if (heightKm > 0) {
+    const dLat = (heightKm * 500) / EARTH_RADIUS / RADIANS;
+    points.push(
+      { lat: Math.min(MAX_LAT, lat + dLat), lon },
+      { lat: Math.max(-MAX_LAT, lat - dLat), lon },
+    );
+  }
+  return points;
+}
+
+/**
+ * The highest zoom at which a map `width` × `height` centred on a place still shows each of
+ * `points`; Infinity without any. A point's offset from the centre doubles with each zoom level
+ * (see projection), so each one's limit comes from its offset at zoom 0.
+ */
+export function zoomShowing(
+  lat: number,
+  lon: number,
+  width: number,
+  height: number,
+  points: { lat: number; lon: number }[],
+) {
+  const { toPixel } = projection({ lat, lon, zoom: 0, width: 0, height: 0 });
+  let zoom = Infinity;
+  for (const point of points) {
+    const { x, y } = toPixel(point.lat, point.lon);
+    // At most to the edge, in either direction
+    if (Math.abs(x) > 0) zoom = Math.min(zoom, Math.log2(width / 2 / Math.abs(x)));
+    if (Math.abs(y) > 0) zoom = Math.min(zoom, Math.log2(height / 2 / Math.abs(y)));
+  }
+  return zoom;
+}
+
 /** A point in a tile as latitude and longitude (Web Mercator's inverse). */
 function tileLatLon(tile: PlacedTile, point: TilePoint) {
   const count = 2 ** tile.z;
