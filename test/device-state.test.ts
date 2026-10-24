@@ -8,8 +8,11 @@ import {
   currentEntry,
   entriesNearby,
   expectedCheckIn,
+  goHome,
   lastCheckIn,
   moveOn,
+  moveToFirst,
+  nextPlaylist,
   pressButton,
   recordCheckIn,
 } from "../src/device-state.ts";
@@ -354,6 +357,56 @@ test("after a switch, the entry the device got is looked for in the new playlist
   assert.equal(lastCheckIn(d)?.shown, -1);
 });
 
+test("the first entry is the first that applies", () => {
+  const d = switching("AA:00:00:00:00:33");
+  moveOn(d, 1, thu("07:00"));
+  moveToFirst(d, thu("07:00"));
+  assert.equal(currentEntry(d, thu("07:00")).entry.screen, "departures");
+});
+
+test("the next playlist is the next offered, wrapping around", () => {
+  const d = switching("AA:00:00:00:00:34");
+  nextPlaylist(d, thu("07:00"));
+  assert.equal(activePlaylist(d).name, "travel");
+  nextPlaylist(d, thu("07:00"));
+  assert.equal(activePlaylist(d).name, "night");
+  nextPlaylist(d, thu("07:00"));
+  assert.equal(activePlaylist(d).name, "default");
+  // From its first entry
+  assert.equal(currentEntry(d, thu("07:00")).entry.screen, "departures");
+});
+
+test("the next playlist skips the default when it isn't offered", () => {
+  const d = switching("AA:00:00:00:00:35", false);
+  nextPlaylist(d, thu("07:00"));
+  assert.equal(activePlaylist(d).name, "travel");
+  nextPlaylist(d, thu("07:00"));
+  nextPlaylist(d, thu("07:00"));
+  assert.equal(activePlaylist(d).name, "travel");
+});
+
+test("a device with one playlist starts it again", () => {
+  const d = device("AA:00:00:00:00:36", ["a", "b"]);
+  moveOn(d, 1);
+  nextPlaylist(d);
+  assert.equal(activePlaylist(d).name, "default");
+  assert.equal(currentEntry(d).index, 0);
+});
+
+test("home is the device's own playlist from its first entry, offered or not", () => {
+  const d = switching("AA:00:00:00:00:37");
+  moveOn(d, 1, thu("07:00"));
+  goHome(d, thu("07:00"));
+  assert.equal(currentEntry(d, thu("07:00")).entry.screen, "departures");
+  choosePlaylist(d, "travel", thu("07:00"));
+  goHome(d, thu("07:00"));
+  assert.equal(activePlaylist(d).name, "default");
+  const hidden = switching("AA:00:00:00:00:38", false);
+  choosePlaylist(hidden, "travel", thu("07:00"));
+  goHome(hidden, thu("07:00"));
+  assert.equal(activePlaylist(hidden).name, "default");
+});
+
 // A clock, then four maps shuffled
 const shuffled = (mac: string) => ({
   mac,
@@ -381,6 +434,29 @@ test("a shuffled playlist plays each entry once a round, the others in their pla
     assert.equal(seen[0], "clock");
     assert.deepEqual(seen.slice(1).sort(), ["a", "b", "c", "d"]);
     moveOn(d, 1);
+  }
+});
+
+test("starting a shuffled playlist again shuffles it anew", () => {
+  // The order of a round: the four maps after the clock
+  const order = (d: ReturnType<typeof shuffled>) => {
+    const seen = [];
+    for (let i = 0; i < 4; i++) {
+      moveOn(d, 1);
+      seen.push(titleOf(d));
+    }
+    return seen.join("");
+  };
+  for (const restart of [moveToFirst, goHome]) {
+    const d = shuffled(`AA:00:00:00:00:4${restart === moveToFirst ? 3 : 4}`);
+    const orders = new Set<string>();
+    // 24 orders: the chance that 20 restarts all keep it is negligible
+    for (let i = 0; i < 20; i++) {
+      restart(d);
+      assert.equal(titleOf(d), "clock");
+      orders.add(order(d));
+    }
+    assert.ok(orders.size > 1);
   }
 });
 

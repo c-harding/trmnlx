@@ -374,11 +374,16 @@ export function moveOn(device: PlaylistDevice, step: number, now = new Date()) {
  * default screen stays itself, another entry is unknown unless it's in the new playlist too.
  */
 export function choosePlaylist(device: PlaylistDevice, name: string, now = new Date()) {
-  const state = stateOf(device);
   const chosen = device.playlists.findIndex(
     (playlist) => playlist.name === name && playlist.offered,
   );
-  if (chosen < 0 || chosen === state.playlist) return;
+  if (chosen < 0 || chosen === stateOf(device).playlist) return;
+  switchPlaylist(device, chosen, now);
+}
+
+/** Switches the device to the playlist at `chosen` in its playlists, as choosePlaylist does. */
+function switchPlaylist(device: PlaylistDevice, chosen: number, now: Date) {
+  const state = stateOf(device);
   const { checkIn } = state;
   if (checkIn?.shown !== undefined && checkIn.shown >= 0) {
     checkIn.shown = findEntry(
@@ -387,9 +392,35 @@ export function choosePlaylist(device: PlaylistDevice, name: string, now = new D
     );
   }
   state.playlist = chosen;
-  state.rounds = startRounds(entriesOf(device));
-  // The first entry of the round, or if it doesn't apply, the next that does (see moveOnIfDue)
+  moveToFirst(device, now);
+}
+
+/**
+ * Starts the playlist again: a shuffled one in a new order (as on entering it), at the first entry of
+ * the round, or if it doesn't apply, the next that does (see moveOnIfDue), with its full duration.
+ */
+export function moveToFirst(device: PlaylistDevice, now = new Date()) {
+  stateOf(device).rounds = startRounds(entriesOf(device));
   moveTo(device, { index: roundsOf(device).current[0] }, now);
+}
+
+/**
+ * Switches the device to the next of the playlists the screen page offers, after the one it shows
+ * (wrapping around), at its first entry. Without another, it starts the one it shows again.
+ */
+export function nextPlaylist(device: PlaylistDevice, now = new Date()) {
+  const { playlists } = device;
+  const current = stateOf(device).playlist;
+  for (let k = 1; k < playlists.length; k++) {
+    const i = (current + k) % playlists.length;
+    if (playlists[i].offered) return switchPlaylist(device, i, now);
+  }
+  switchPlaylist(device, current, now);
+}
+
+/** Shows the device's own playlist (`default`, offered or not) from its first entry. */
+export function goHome(device: PlaylistDevice, now = new Date()) {
+  switchPlaylist(device, 0, now);
 }
 
 // What woke the device when it was the button (KEY3 on the 7.5" DIY kit), by chip: Update-Source is the
