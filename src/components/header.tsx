@@ -1,6 +1,6 @@
 // The header the screens share: a bold title over a rule, with anything else on the right (e.g.
 // battery and clock). Not in src/screens/, where every file is built as a screen.
-import type { ComponentChildren } from "preact";
+import type { JSXNode } from "satori/jsx";
 import { batteryLines, type Telemetry } from "../telemetry.ts";
 import { formatTime } from "../time.ts";
 import { type LargeSize, plainEmoji, textSize } from "./type.ts";
@@ -39,7 +39,7 @@ export function Header(props: {
   titleSize?: LargeSize;
   fittedSize?: LargeSize;
   rule?: boolean;
-  children?: ComponentChildren;
+  children?: JSXNode;
 }) {
   const { title, titleSize = 32, fittedSize = titleSize, rule = true, children } = props;
   return (
@@ -100,7 +100,7 @@ export function Battery(props: { telemetry: Telemetry | undefined }) {
       }}
     >
       {batteryLines(props.telemetry).map((line, i) => (
-        <span key={i}>{line}</span>
+        <span>{line}</span>
       ))}
     </div>
   );

@@ -23,7 +23,7 @@ fi
 (echo "building server${version:+ ($version)}"
   rm -rf dist/server.js dist/chunk-*.js dist/screens
   npx esbuild src/server.ts src/screens/*.{ts,tsx} --bundle --splitting --platform=node --format=esm \
-    --jsx=automatic --jsx-import-source=preact --packages=external \
+    --packages=external \
     --define:BUILD_VERSION="\"$version\"" \
     --outdir=dist --outbase=src --log-level=warning)
 

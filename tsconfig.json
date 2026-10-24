@@ -1,6 +1,6 @@
 {
-  // Type checking only (npm run check, and scripts/build before building): esbuild does the
-  // building and ignores the types.
+  // Type checking (npm run check, and scripts/build before building), and the JSX runtime: esbuild
+  // does the building, ignoring the types but taking `jsx` and `jsxImportSource` from here.
   "compilerOptions": {
     "target": "es2024",
     "lib": ["es2024", "dom"],
@@ -9,7 +9,7 @@
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "jsx": "react-jsx",
-    "jsxImportSource": "preact",
+    "jsxImportSource": "satori/jsx",
     "types": ["node"],
     "strict": true,
     "isolatedModules": true,

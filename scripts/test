@@ -12,7 +12,7 @@ shopt -s nullglob
 
 rm -rf .test
 npx esbuild test/*.test.ts --bundle --platform=node --format=esm \
-  --jsx=automatic --jsx-import-source=preact --packages=external \
+  --packages=external \
   --outdir=.test --log-level=warning
 
 # Quoted, so Node expands the pattern itself

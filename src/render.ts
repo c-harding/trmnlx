@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import opentype from "opentype.js";
-import type { VNode } from "preact";
+import type { JSXNode } from "satori/jsx";
 import satori, { type Font, type FontWeight } from "satori";
 import sharp from "sharp";
 import { fourGrayPng, MAX_SCREEN_BYTES } from "./four-grays.ts";
@@ -89,7 +89,7 @@ export function textWidth(text: string, family: string, size: number, weight: Fo
  *   Anti-aliased edges are thresholded, so nothing in between survives. Not a palette PNG, which
  *   the firmware would show inverted (see png1bit.ts).
  */
-export async function renderPng(layout: VNode, { colors = 4 }: { colors?: 2 | 4 } = {}) {
+export async function renderPng(layout: JSXNode, { colors = 4 }: { colors?: 2 | 4 } = {}) {
   const svg = await satori(layout, { width: WIDTH, height: HEIGHT, fonts });
   const image = sharp(Buffer.from(svg)).grayscale();
   if (colors === 2) {

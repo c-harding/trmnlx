@@ -1,6 +1,6 @@
 // Parts shared by the screens showing journeys (journeys, journey-panels). Not in src/screens/,
 // where every file is built as a screen.
-import type { ComponentChildren } from "preact";
+import type { JSXNode } from "satori/jsx";
 import { allowedOnRoute, type Route, type Rule } from "../journey-routes.ts";
 import {
   type Journey,
@@ -78,16 +78,15 @@ function Time(props: { expected: number; planned: number; timeZone: string; stru
   const { expected, planned, timeZone, struck = true } = props;
   const shown = formatTime(new Date(expected), timeZone);
   const scheduled = formatTime(new Date(planned), timeZone);
-  // A flex container rather than a fragment, which Satori can't render
   return (
-    <span style={{ display: "flex", alignItems: "baseline" }}>
+    <>
       {struck && scheduled !== shown && (
         <span style={{ fontWeight: 400, textDecoration: "line-through", marginRight: "0.3em" }}>
           {scheduled}
         </span>
       )}
       {shown}
-    </span>
+    </>
   );
 }
 
@@ -140,7 +139,7 @@ function Leg({
   timeZone: string;
   size: PixelSize;
 }) {
-  const parts: ComponentChildren[] = [
+  const parts: JSXNode[] = [
     <LineLabel leg={leg} size={size} />,
     <Time expected={leg.departure} planned={leg.plannedDeparture} timeZone={timeZone} />,
   ];
@@ -271,7 +270,6 @@ function JourneyBlock({
           const lastRide = i === journey.legs.length - 1;
           return (
             <RideRow
-              key={i}
               leg={leg}
               timeZone={timeZone}
               size={size}
@@ -333,7 +331,6 @@ function JourneyBlock({
       >
         {journey.legs.map((leg, i) => (
           <Leg
-            key={i}
             leg={leg}
             last={i === journey.legs.length - 1}
             timeZone={timeZone}
@@ -393,7 +390,7 @@ export function JourneyList(props: {
       }}
     >
       {journeys.map((journey, i) => (
-        <JourneyBlock key={i} journey={journey} timeZone={timeZone} size={size} />
+        <JourneyBlock journey={journey} timeZone={timeZone} size={size} />
       ))}
     </div>
   );

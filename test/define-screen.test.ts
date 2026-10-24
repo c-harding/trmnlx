@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { h } from "preact";
+// What JSX compiles to (see tsconfig.json's jsxImportSource): this file has no JSX
+import { jsx } from "satori/jsx/jsx-runtime";
 import { dataTtl, defineScreen, matchesInput, resolveInputs } from "../src/define-screen.ts";
 
 test("an int input takes only whole numbers, a number input any finite one", () => {
@@ -43,7 +44,7 @@ test("a screen's credits can depend on what it shows", async () => {
     ttl: () => 60,
     credits: ({ inputs }) =>
       inputs.drawn ? [{ text: "© Example", url: "https://example.org/" }] : [],
-    view: () => h("div", null),
+    view: () => jsx("div", {}),
   });
   const render = (drawn: boolean) =>
     screen.render({
@@ -63,11 +64,11 @@ test("a screen's label comes from its inputs, with defaults filled in", () => {
     inputs: { title: { type: "string", default: "München" } },
     label: ({ inputs }) => inputs.title,
     ttl: () => 60,
-    view: () => h("div", null),
+    view: () => jsx("div", {}),
   });
   assert.equal(screen.label({ title: "Graz" }), "Graz");
   assert.equal(screen.label({}), "München");
   // Without a label, or an empty one: none
-  assert.equal(defineScreen({ ttl: () => 60, view: () => h("div", null) }).label({}), undefined);
+  assert.equal(defineScreen({ ttl: () => 60, view: () => jsx("div", {}) }).label({}), undefined);
   assert.equal(screen.label({ title: "" }), undefined);
 });

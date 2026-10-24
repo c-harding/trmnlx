@@ -1,7 +1,7 @@
 // The weather where the device is (its location in devices.yaml): now, the next 24 hours as a chart
 // (temperature, rain and its chance, snow, and the night shaded, dithered through twilight), and the
 // next days. From Open-Meteo (see sources/open-meteo.ts).
-import type { ComponentChildren } from "preact";
+import type { JSXNode } from "satori/jsx";
 import { Battery, Header, PADDING_X, PADDING_Y, RULE } from "../components/header.tsx";
 import { type PixelSize, textSize } from "../components/type.ts";
 import {
@@ -61,12 +61,7 @@ function precipitationText(precipitation: number, snowfall: number) {
   return precipitation < 10 ? `${precipitation.toFixed(1)} mm` : `${Math.round(precipitation)} mm`;
 }
 
-const Text = (props: {
-  size: PixelSize;
-  bold?: boolean;
-  gray?: boolean;
-  children: ComponentChildren;
-}) => (
+const Text = (props: { size: PixelSize; bold?: boolean; gray?: boolean; children: JSXNode }) => (
   <span
     style={{
       ...textSize(props.size),
@@ -129,7 +124,7 @@ function Now(props: {
         {([true, false] as const).map((rise) => {
           const time = next(rise);
           return (
-            <div key={String(rise)} style={{ display: "flex", alignItems: "center" }}>
+            <div style={{ display: "flex", alignItems: "center" }}>
               <SunEventIcon rise={rise} size={28} />
               <span style={{ ...textSize(21), marginLeft: 6 }}>
                 {time === undefined ? "–" : formatTime(new Date(time), timeZone)}
@@ -143,9 +138,7 @@ function Now(props: {
           size={16}
         >{`Wind ${Math.round(current.windSpeed)} km/h ${compass(current.windDirection)}`}</Text>
         {(untilMidnight.length > 0 ? untilMidnight : ["Dry today"]).map((line) => (
-          <Text key={line} size={16}>
-            {line}
-          </Text>
+          <Text size={16}>{line}</Text>
         ))}
       </div>
     </div>
@@ -153,7 +146,7 @@ function Now(props: {
 }
 
 /** A row of the chart: something in the margin, and what's right of it, `PLOT_WIDTH` wide. */
-function Row(props: { height: number; margin?: ComponentChildren; children?: ComponentChildren }) {
+function Row(props: { height: number; margin?: JSXNode; children?: JSXNode }) {
   return (
     <div style={{ display: "flex", height: props.height }}>
       <div
@@ -262,10 +255,7 @@ function Chart(props: {
     <div style={{ display: "flex", flexDirection: "column" }}>
       <Row height={HOURS_ROW}>
         {ticks.map((time) => (
-          <div
-            key={time}
-            style={{ ...centred(x(time), 48), top: 2, ...textSize(16), fontWeight: 700 }}
-          >
+          <div style={{ ...centred(x(time), 48), top: 2, ...textSize(16), fontWeight: 700 }}>
             {formatTime(new Date(time), timeZone)}
           </div>
         ))}
@@ -274,7 +264,6 @@ function Chart(props: {
         height={plotHeight}
         margin={scale.map(({ value, top }) => (
           <div
-            key={value}
             style={{
               position: "absolute",
               right: 6,
@@ -309,7 +298,6 @@ function Chart(props: {
               white ones) */}
           {gridLines.flatMap((value) => [
             <line
-              key={`${value}w`}
               x1={0}
               y1={Math.round(y(value))}
               x2={PLOT_WIDTH}
@@ -319,7 +307,6 @@ function Chart(props: {
               shapeRendering="crispEdges"
             />,
             <line
-              key={`${value}g`}
               x1={0}
               y1={Math.round(y(value))}
               x2={PLOT_WIDTH}
@@ -333,7 +320,6 @@ function Chart(props: {
           {/* The top and bottom edges; the hours' ticks hang from the top one */}
           {[1, plotHeight - 1].map((edge) => (
             <line
-              key={edge}
               x1={0}
               y1={edge}
               x2={PLOT_WIDTH}
@@ -345,7 +331,6 @@ function Chart(props: {
           ))}
           {ticks.map((time) => (
             <line
-              key={time}
               x1={x(time)}
               y1={0}
               x2={x(time)}
@@ -381,7 +366,6 @@ function Chart(props: {
           >
             {slots.map((hour, k) => (
               <div
-                key={k}
                 style={{ display: "flex", justifyContent: "center", width: slot, ...textSize(12) }}
               >
                 {hour && hour.precipitationProbability >= 10
@@ -398,7 +382,6 @@ function Chart(props: {
           >
             {slots.map((hour, k) => (
               <div
-                key={k}
                 style={{
                   display: "flex",
                   justifyContent: "center",
@@ -446,10 +429,7 @@ function Days({ forecast }: { forecast: Forecast }) {
       style={{ display: "flex", borderTop: `${RULE}px solid #000`, marginTop: 8, paddingTop: 8 }}
     >
       {forecast.days.slice(1, 1 + DAYS).map((day, i) => (
-        <div
-          key={day.date}
-          style={{ display: "flex", flexDirection: "column", alignItems: "center", flex: 1 }}
-        >
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flex: 1 }}>
           {/* The first "Tomorrow"; the others by name, from noon, so a day starting at a time
               change is still that day */}
           <Text size={16} bold>

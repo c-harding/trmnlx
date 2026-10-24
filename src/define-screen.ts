@@ -6,7 +6,7 @@
 // Kept apart from screen.ts, which imports every screen: a screen importing screen.ts would be a
 // circular import.
 import { inspect } from "node:util";
-import type { VNode } from "preact";
+import type { JSXNode } from "satori/jsx";
 import {
   resolveDependenciesWithExpiry,
   warmDependencies,
@@ -94,7 +94,7 @@ interface CommonDefinition<I extends InputDefinitions, D> {
   /** Seconds the screen stays valid, Infinity if it never changes */
   ttl: (props: ViewProps<I, D>) => number;
   /** The layout, in JSX */
-  view: (props: ViewProps<I, D>) => VNode;
+  view: (props: ViewProps<I, D>) => JSXNode;
 }
 
 /**
@@ -140,7 +140,7 @@ export interface Screen {
   /** The layout, how long it stays valid (s), its credits, and how long loading its data took (ms) */
   render: (
     props: RenderProps,
-  ) => Promise<{ layout: VNode; ttl: number; credits: Credit[]; loadMs: number }>;
+  ) => Promise<{ layout: JSXNode; ttl: number; credits: Credit[]; loadMs: number }>;
   /**
    * Warms the sources a render with these props would use (see Source.warm), without rendering
    * or waiting: so it can be shown without waiting for slow data.

@@ -1,6 +1,5 @@
 // The parts of the departures screens (departures from Transitous, mvg-departures from MVG). Not in
 // src/screens/, where every file is built as a screen.
-import type { ComponentChildren } from "preact";
 import type { Departure, DepartureKind } from "../departure.ts";
 import { HEIGHT } from "../render.ts";
 import type { Telemetry } from "../telemetry.ts";
@@ -56,13 +55,15 @@ function DepartureTime({ departure, timeZone }: { departure: Departure; timeZone
   const struck = (text: string, marginRight = 10) => (
     <span style={{ fontWeight: 400, textDecoration: "line-through", marginRight }}>{text}</span>
   );
-  // A flex container rather than a fragment, which Satori can't render
-  const row = (...children: ComponentChildren[]) => (
-    <div style={{ display: "flex", alignItems: "baseline" }}>{children}</div>
-  );
-  if (departure.cancelled) return row(struck(planned, 0));
-  if (planned !== expected) return row(struck(planned), expected);
-  return row(expected);
+  if (departure.cancelled) return struck(planned, 0);
+  if (planned !== expected)
+    return (
+      <>
+        {struck(planned)}
+        {expected}
+      </>
+    );
+  return expected;
 }
 
 // Buses and trams are written out ("Bus 54"), other lines get a badge; S-Bahn badges have fully
@@ -73,15 +74,14 @@ const PLAIN_PREFIXES: Partial<Record<DepartureKind, string>> = { bus: "Bus", tra
 function LineBadge({ line, kind }: { line: string; kind: DepartureKind }) {
   const prefix = PLAIN_PREFIXES[kind];
   const split = splitNumber(line);
-  // An array rather than a fragment, which Satori can't render
-  const label = split
-    ? [
-        split[0],
-        <span key="number" style={{ ...textSize(16), marginLeft: "0.25em" }}>
-          {split[1]}
-        </span>,
-      ]
-    : line;
+  const label = split ? (
+    <>
+      {split[0]}
+      <span style={{ ...textSize(16), marginLeft: "0.25em" }}>{split[1]}</span>
+    </>
+  ) : (
+    line
+  );
   const long = isLongLine(line);
   // Long labels wrap (a block of inline text), cut off with "…" after two lines
   const wrapping = long
@@ -198,7 +198,16 @@ function Row({ d, next, timeZone }: { d: Departure; next: Departure[]; timeZone:
           </div>
         )}
       </div>
-      <div style={{ display: "flex", flexShrink: 0, marginLeft: 16, fontWeight: 700, ...TABULAR }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "baseline",
+          flexShrink: 0,
+          marginLeft: 16,
+          fontWeight: 700,
+          ...TABULAR,
+        }}
+      >
         <DepartureTime departure={d} timeZone={timeZone} />
       </div>
       {/* The next two departures on the same line in the same direction, at their actual times */}
@@ -215,9 +224,7 @@ function Row({ d, next, timeZone }: { d: Departure; next: Departure[]; timeZone:
         }}
       >
         {next.map((n, i) => (
-          <div key={i} style={{ display: "flex" }}>
-            {formatTime(new Date(n.time), timeZone)}
-          </div>
+          <div style={{ display: "flex" }}>{formatTime(new Date(n.time), timeZone)}</div>
         ))}
       </div>
     </div>
@@ -332,7 +339,7 @@ export function DepartureBoard(props: {
       ) : (
         <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
           {rows.map((d, i) => (
-            <Row key={i} d={d} next={nextOf(d)} timeZone={timeZone} />
+            <Row d={d} next={nextOf(d)} timeZone={timeZone} />
           ))}
           {extra.length > 0 && (
             <div
@@ -343,7 +350,7 @@ export function DepartureBoard(props: {
               }}
             >
               {extra.map((d, i) => (
-                <Row key={i} d={d} next={nextOf(d)} timeZone={timeZone} />
+                <Row d={d} next={nextOf(d)} timeZone={timeZone} />
               ))}
             </div>
           )}

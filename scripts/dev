@@ -14,7 +14,7 @@ shopt -s nullglob
 
 # Like scripts/build: each screen is its own entry point, built into .dev/screens/
 ESBUILD_ARGS=(src/dev-server.ts src/screens/*.{ts,tsx} --bundle --splitting --platform=node --format=esm
-  --jsx=automatic --jsx-import-source=preact --packages=external
+  --packages=external
   --outdir=.dev --outbase=src --log-level=warning)
 
 rm -rf .dev

@@ -3,7 +3,7 @@
 // speed), its elevation profile and a QR code of its page on Strava. Needs the device's account
 // connected to Strava: until then, the browser's preview has a "Connect Strava" link (see
 // sources/strava.ts).
-import type { ComponentChildren } from "preact";
+import type { JSXNode } from "satori/jsx";
 import {
   Battery,
   ellipsis,
@@ -439,7 +439,6 @@ function ProfileChart({ profile, height }: { profile: Profile; height: number })
             );
             const tick = (key: string, from: number, to: number) => (
               <line
-                key={key}
                 x1={at}
                 y1={from}
                 x2={at}
@@ -466,7 +465,6 @@ function ProfileChart({ profile, height }: { profile: Profile; height: number })
             const clearBelow = Math.max(...blocking.map((other) => other.box.top + SUMMIT_ROW)) + 1;
             const dot = (key: string, y: number) => (
               <rect
-                key={key}
                 x={at - 0.5}
                 y={y}
                 width={1}
@@ -489,7 +487,6 @@ function ProfileChart({ profile, height }: { profile: Profile; height: number })
         </svg>
         {labels.map(({ index, text, width, box }) => (
           <div
-            key={index}
             style={{
               position: "absolute",
               left: box.left,
@@ -646,7 +643,7 @@ function alternatingRows<T extends { index: number; at: number; width: number }>
   }));
 }
 
-const Message = (props: { children: ComponentChildren }) => (
+const Message = (props: { children: JSXNode }) => (
   <div
     style={{
       display: "flex",

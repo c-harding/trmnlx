@@ -19,7 +19,6 @@ function Sun({ x = 24, y = 24, r = 8 }: { x?: number; y?: number; r?: number }) 
       <circle cx={x} cy={y} r={r} fill="#fff" {...STROKE} />
       {rays.map((a, i) => (
         <line
-          key={i}
           x1={x + Math.cos(a) * (r + 4)}
           y1={y + Math.sin(a) * (r + 4)}
           x2={x + Math.cos(a) * (r + 8)}
@@ -78,14 +77,7 @@ export function WeatherIcon({
   );
   const drops = (xs: number[], length: number) =>
     xs.map((x, i) => (
-      <line
-        key={i}
-        x1={x}
-        y1={33 + (i % 2) * 3}
-        x2={x - 3}
-        y2={33 + (i % 2) * 3 + length}
-        {...STROKE}
-      />
+      <line x1={x} y1={33 + (i % 2) * 3} x2={x - 3} y2={33 + (i % 2) * 3 + length} {...STROKE} />
     ));
   const parts = {
     clear: [sky],
@@ -93,9 +85,7 @@ export function WeatherIcon({
     cloudy: [cloud(2)],
     fog: [
       cloud(-4),
-      ...[34, 41].map((y, i) => (
-        <line key={i} x1={10 + i * 4} y1={y} x2={38 + i * 2} y2={y} {...STROKE} />
-      )),
+      ...[34, 41].map((y, i) => <line x1={10 + i * 4} y1={y} x2={38 + i * 2} y2={y} {...STROKE} />),
     ],
     drizzle: [cloud(-6), ...drops([18, 26, 34], 3)],
     rain: [cloud(-6), ...drops([16, 23, 30, 37], 8)],
@@ -103,7 +93,7 @@ export function WeatherIcon({
     snow: [
       cloud(-6),
       ...[16, 24, 32, 40].map((x, i) => (
-        <circle key={i} cx={x - 2} cy={36 + (i % 2) * 6} r={2.5} fill="#000" />
+        <circle cx={x - 2} cy={36 + (i % 2) * 6} r={2.5} fill="#000" />
       )),
     ],
     thunder: [
@@ -151,7 +141,6 @@ export function SnowflakeIcon({ size }: { size: number }) {
     <svg width={size} height={size} viewBox="0 0 48 48">
       {[0, 60, 120].map((angle) => (
         <line
-          key={angle}
           x1={24 - 20 * Math.sin((angle * Math.PI) / 180)}
           y1={24 - 20 * Math.cos((angle * Math.PI) / 180)}
           x2={24 + 20 * Math.sin((angle * Math.PI) / 180)}

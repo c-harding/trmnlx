@@ -1,6 +1,6 @@
 // The next connections on one to four routes (see journey-routes.ts for how they're written): one
 // route fills the screen; more go side by side in panels (see COLUMNS).
-import type { ComponentChildren } from "preact";
+import type { JSXNode } from "satori/jsx";
 import { BatteryAndClock, ellipsis, Header, PADDING_X, PADDING_Y } from "../components/header.tsx";
 import { JourneyList } from "../components/journeys.tsx";
 import { textSize } from "../components/type.ts";
@@ -119,7 +119,7 @@ export default defineScreen({
     const { timeZone } = device;
     const routes = data.routes;
 
-    const page = (header: string, body: ComponentChildren) => (
+    const page = (header: string, body: JSXNode) => (
       <div
         style={{
           display: "flex",
