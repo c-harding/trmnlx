@@ -324,7 +324,7 @@ A contour map: the land's shape in contour lines, and the water over them.
 
 ### `weather`
 
-The weather where the device is (its `location`'s `lat` and `lon`): now, the next 24 hours as a chart, and the next days.
+The weather where the device is (its `location`'s `lat` and `lon`): now, the next 24 hours as a chart, and the next days (in portrait, in a list).
 
 | Input   | Type   | Default | Meaning                                                          |
 | ------- | ------ | ------- | ---------------------------------------------------------------- |

@@ -10,8 +10,7 @@ import {
   SunEventIcon,
   WeatherIcon,
 } from "../components/weather-icons.tsx";
-import { defineScreen } from "../define-screen.ts";
-import { LANDSCAPE } from "../rotation.ts";
+import { defineScreen, isPortraitSize } from "../define-screen.ts";
 import {
   type Forecast,
   loadWeather,
@@ -23,15 +22,20 @@ import { encodePngGray } from "../png1bit.ts";
 import { temperatureLines } from "../temperature-lines.ts";
 import { formatTime } from "../time.ts";
 
-const CONTENT_WIDTH = LANDSCAPE.width - 2 * PADDING_X;
 const HOUR_MS = 3_600_000;
+// The chart's hours, and every how many hours there's a mark above it: in portrait, where 24 hours
+// would leave an hour too narrow for its rain labels ("100%" beside another), the next 12
 const HOURS = 24;
+const HOURS_PORTRAIT = 12;
+const MARK_EVERY = 3;
+const MARK_EVERY_PORTRAIT = 2;
 // The chart: a margin on the left for its scale (the highest and lowest temperature, the 10° lines)
 // and the rain rows' symbols; the hours above, the chance and amount of rain below
 const MARGIN = 36;
-const PLOT_WIDTH = CONTENT_WIDTH - MARGIN;
 const HOURS_ROW = 20;
+// The plot's height with rain rows under it (taller in portrait, where there's room)
 const PLOT_HEIGHT = 134;
+const PLOT_HEIGHT_PORTRAIT = 200;
 const RAIN_ROW = 16;
 // The hour ticks at the top of the plot, which the line stays below, as it stays above the bottom
 const TICK_HEIGHT = 8;
@@ -39,8 +43,9 @@ const TOP_ROOM = TICK_HEIGHT + 6;
 const BOTTOM_ROOM = 6;
 // The scale's labels, centred on their temperature's height
 const SCALE_LABEL_HEIGHT = 18;
-// Days after today, in columns
+// Days after today: in columns, or in portrait in rows this high
 const DAYS = 7;
+const DAY_ROW = 40;
 
 // Shown in 4 grays (night light gray, rain dark gray), so not every minute: a 4-gray refresh
 // flashes. Open-Meteo's current conditions change every 15 minutes
@@ -82,8 +87,9 @@ function Now(props: {
   now: Date;
   timeZone: string;
   location: { lat: number; lon: number };
+  portrait: boolean;
 }) {
-  const { forecast, now, timeZone, location } = props;
+  const { forecast, now, timeZone, location, portrait } = props;
   // The next sunrise and the next sunset, from the sun's position like the chart's night; none in
   // polar day or night
   const sunEvents = sunrisesAndSunsets(
@@ -107,8 +113,8 @@ function Now(props: {
     rain >= 0.1 && `Rain today ${precipitationText(rain, 0)}`,
     snow >= 0.5 && `Snow today ${precipitationText(0, snow)}`,
   ].filter((line) => line !== false);
-  return (
-    <div style={{ display: "flex", alignItems: "center", height: 96 }}>
+  const conditions = (
+    <>
       <WeatherIcon code={current.code} night={!current.isDay} size={80} />
       <span style={{ ...textSize(72), fontWeight: 700, marginLeft: 8, lineHeight: 1 }}>
         {degrees(current.temperature)}
@@ -120,7 +126,18 @@ function Now(props: {
         <Text size={16}>{`Feels like ${degrees(current.apparentTemperature)}`}</Text>
         <Text size={16}>{`Today ${degrees(today.min)} – ${degrees(today.max)}`}</Text>
       </div>
-      <div style={{ display: "flex", flexDirection: "column", marginLeft: 20, gap: 2 }}>
+    </>
+  );
+  const sunAndWind = (
+    <>
+      <div
+        style={{
+          display: "flex",
+          flexDirection: portrait ? "row" : "column",
+          marginLeft: portrait ? 0 : 20,
+          gap: portrait ? 20 : 2,
+        }}
+      >
         {([true, false] as const).map((rise) => {
           const time = next(rise);
           return (
@@ -141,12 +158,24 @@ function Now(props: {
           <Text size={16}>{line}</Text>
         ))}
       </div>
+    </>
+  );
+  // In one row; in portrait, too wide for that, the sun and wind in a second
+  return portrait ? (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "flex", alignItems: "center", height: 96 }}>{conditions}</div>
+      <div style={{ display: "flex", alignItems: "center" }}>{sunAndWind}</div>
+    </div>
+  ) : (
+    <div style={{ display: "flex", alignItems: "center", height: 96 }}>
+      {conditions}
+      {sunAndWind}
     </div>
   );
 }
 
-/** A row of the chart: something in the margin, and what's right of it, `PLOT_WIDTH` wide. */
-function Row(props: { height: number; margin?: JSXNode; children?: JSXNode }) {
+/** A row of the chart: something in the margin, and what's right of it, the plot's width. */
+function Row(props: { height: number; width: number; margin?: JSXNode; children?: JSXNode }) {
   return (
     <div style={{ display: "flex", height: props.height }}>
       <div
@@ -162,7 +191,7 @@ function Row(props: { height: number; margin?: JSXNode; children?: JSXNode }) {
       >
         {props.margin}
       </div>
-      <div style={{ display: "flex", position: "relative", width: PLOT_WIDTH }}>
+      <div style={{ display: "flex", position: "relative", width: props.width }}>
         {props.children}
       </div>
     </div>
@@ -170,33 +199,38 @@ function Row(props: { height: number; margin?: JSXNode; children?: JSXNode }) {
 }
 
 /**
- * The next 24 hours from the start of this one: temperature as a black line over dashed lines at
- * round temperatures (see temperatureLines), their values in the margin; night shaded light gray
- * (white by day, dithered in between through twilight); every third hour above, and each hour's
- * chance and amount of rain or snow below.
+ * The next 24 hours from the start of this one (in portrait 12, see HOURS_PORTRAIT): temperature as a
+ * black line over dashed lines at round temperatures (see temperatureLines), their values in the
+ * margin; night shaded light gray (white by day, dithered in between through twilight); every third
+ * hour above (in portrait every second), and each hour's chance and amount of rain or snow below.
  */
 function Chart(props: {
   forecast: Forecast;
   now: Date;
   timeZone: string;
   location: { lat: number; lon: number };
+  width: number;
+  portrait: boolean;
 }) {
-  const { forecast, now, timeZone, location } = props;
+  const { forecast, now, timeZone, location, width, portrait } = props;
+  const plotWidth = width - MARGIN;
+  const hours = portrait ? HOURS_PORTRAIT : HOURS;
+  const markEvery = portrait ? MARK_EVERY_PORTRAIT : MARK_EVERY;
   const start = Math.floor(now.getTime() / HOUR_MS) * HOUR_MS;
-  const end = start + HOURS * HOUR_MS;
+  const end = start + hours * HOUR_MS;
   const byTime = new Map(forecast.hours.map((hour) => [hour.time, hour]));
-  const slot = PLOT_WIDTH / HOURS;
-  const x = (time: number) => ((time - start) / (end - start)) * PLOT_WIDTH;
+  const x = (time: number) => ((time - start) / (end - start)) * plotWidth;
 
   // Each hour's rain is Open-Meteo's for the hour ending then
-  const slots = Array.from({ length: HOURS }, (_, k) => byTime.get(start + (k + 1) * HOUR_MS));
+  const slots = Array.from({ length: hours }, (_, k) => byTime.get(start + (k + 1) * HOUR_MS));
   // Rain from 0.1 mm and snow from 0.1 cm in an hour count
   const rains = slots.some((hour) => (hour?.rain ?? 0) >= 0.1);
   const snows = slots.some((hour) => (hour?.snowfall ?? 0) >= 0.1);
   // If it's dry, there are no rain rows, and the plot takes their room. (A snow amount's unit,
   // under it, reaches below its row, into the space above the days' rule)
-  const plotHeight = rains || snows ? PLOT_HEIGHT : PLOT_HEIGHT + 2 * RAIN_ROW;
-  const points = Array.from({ length: HOURS + 1 }, (_, k) => byTime.get(start + k * HOUR_MS))
+  const plotHeight =
+    (portrait ? PLOT_HEIGHT_PORTRAIT : PLOT_HEIGHT) + (rains || snows ? 0 : 2 * RAIN_ROW);
+  const points = Array.from({ length: hours + 1 }, (_, k) => byTime.get(start + k * HOUR_MS))
     .map((hour) => hour && { time: hour.time, temperature: hour.temperature })
     .filter((point) => point !== undefined && Number.isFinite(point.temperature)) as {
     time: number;
@@ -206,8 +240,8 @@ function Chart(props: {
   // The sky behind the chart, as an image: white by day, light gray (#aaa) at night, dithered
   // through twilight (see skyPixels)
   const sky = `data:image/png;base64,${encodePngGray(
-    skyPixels(start, end, location.lat, location.lon, PLOT_WIDTH, plotHeight),
-    PLOT_WIDTH,
+    skyPixels(start, end, location.lat, location.lon, plotWidth, plotHeight),
+    plotWidth,
     plotHeight,
   ).toString("base64")}`;
 
@@ -232,18 +266,21 @@ function Chart(props: {
   }));
 
   const hourOf = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone });
-  const ticks = Array.from({ length: HOURS - 1 }, (_, k) => start + (k + 1) * HOUR_MS).filter(
-    (time) => Number(hourOf.format(time)) % 3 === 0,
+  const ticks = Array.from({ length: hours - 1 }, (_, k) => start + (k + 1) * HOUR_MS).filter(
+    (time) => Number(hourOf.format(time)) % markEvery === 0,
   );
+
+  // The rain rows' width per hour
+  const slot = plotWidth / hours;
 
   // A label `width` wide centred on `left`, or at the edge it would cross
   const centred = (left: number, width: number) => ({
     position: "absolute" as const,
-    left: Math.min(Math.max(left - width / 2, 0), PLOT_WIDTH - width),
+    left: Math.min(Math.max(left - width / 2, 0), plotWidth - width),
     width,
     display: "flex",
     justifyContent:
-      left < width / 2 ? "flex-start" : left > PLOT_WIDTH - width / 2 ? "flex-end" : "center",
+      left < width / 2 ? "flex-start" : left > plotWidth - width / 2 ? "flex-end" : "center",
   });
 
   // Rain in mm without its unit ("0.4"), snow in cm with it under the number, so the two can't be
@@ -253,7 +290,7 @@ function Chart(props: {
 
   return (
     <div style={{ display: "flex", flexDirection: "column" }}>
-      <Row height={HOURS_ROW}>
+      <Row height={HOURS_ROW} width={plotWidth}>
         {ticks.map((time) => (
           <div style={{ ...centred(x(time), 48), top: 2, ...textSize(16), fontWeight: 700 }}>
             {formatTime(new Date(time), timeZone)}
@@ -261,6 +298,7 @@ function Chart(props: {
         ))}
       </Row>
       <Row
+        width={plotWidth}
         height={plotHeight}
         margin={scale.map(({ value, top }) => (
           <div
@@ -283,15 +321,15 @@ function Chart(props: {
       >
         <img
           src={sky}
-          width={PLOT_WIDTH}
+          width={plotWidth}
           height={plotHeight}
           style={{ position: "absolute", left: 0, top: 0 }}
         />
         {/* Positioned like the sky, so it's painted over it (positioned boxes go over the others) */}
         <svg
-          width={PLOT_WIDTH}
+          width={plotWidth}
           height={plotHeight}
-          viewBox={`0 0 ${PLOT_WIDTH} ${plotHeight}`}
+          viewBox={`0 0 ${plotWidth} ${plotHeight}`}
           style={{ position: "absolute", left: 0, top: 0 }}
         >
           {/* Dashed white and light gray, so it shows by day (the gray dashes) and at night (the
@@ -300,7 +338,7 @@ function Chart(props: {
             <line
               x1={0}
               y1={Math.round(y(value))}
-              x2={PLOT_WIDTH}
+              x2={plotWidth}
               y2={Math.round(y(value))}
               stroke="#fff"
               strokeWidth={2}
@@ -309,7 +347,7 @@ function Chart(props: {
             <line
               x1={0}
               y1={Math.round(y(value))}
-              x2={PLOT_WIDTH}
+              x2={plotWidth}
               y2={Math.round(y(value))}
               stroke="#aaa"
               strokeWidth={2}
@@ -322,7 +360,7 @@ function Chart(props: {
             <line
               x1={0}
               y1={edge}
-              x2={PLOT_WIDTH}
+              x2={plotWidth}
               y2={edge}
               stroke="#000"
               strokeWidth={2}
@@ -356,6 +394,7 @@ function Chart(props: {
           {/* The chance of rain or snow in each hour (from 10%); in the margin a raindrop if rain is
           coming, a snowflake if snow is, neither if it's dry */}
           <Row
+            width={plotWidth}
             height={RAIN_ROW}
             margin={
               <div style={{ display: "flex", gap: 2 }}>
@@ -364,7 +403,7 @@ function Chart(props: {
               </div>
             }
           >
-            {slots.map((hour, k) => (
+            {slots.map((hour) => (
               <div
                 style={{ display: "flex", justifyContent: "center", width: slot, ...textSize(12) }}
               >
@@ -377,10 +416,11 @@ function Chart(props: {
           {/* How much rain (black) or snow (dark gray, in cm) in each hour; "mm" in the margin, or "cm"
           if there's only snow, nothing if it's dry. An hour with both shows its snow */}
           <Row
+            width={plotWidth}
             height={RAIN_ROW}
             margin={(rains || snows) && <span style={textSize(12)}>{rains ? "mm" : "cm"}</span>}
           >
-            {slots.map((hour, k) => (
+            {slots.map((hour) => (
               <div
                 style={{
                   display: "flex",
@@ -417,23 +457,69 @@ function Chart(props: {
   );
 }
 
-/** The next days: the day, its weather, its highest and lowest temperature, and rain or snow. */
-function Days({ forecast }: { forecast: Forecast }) {
+/**
+ * The next days: the day, its weather, its highest and lowest temperature, and rain or snow. In
+ * columns; in portrait, where they'd be too narrow ("Tomorrow"), in rows.
+ */
+function Days({ forecast, portrait }: { forecast: Forecast; portrait: boolean }) {
   const weekday = new Intl.DateTimeFormat("en-GB", {
     weekday: "short",
     timeZone: forecast.timeZone,
   });
+  // The first "Tomorrow"; the others by name, from noon, so a day starting at a time change is
+  // still that day
+  const name = (date: number, i: number) =>
+    i === 0 ? "Tomorrow" : weekday.format(date + 12 * HOUR_MS);
+  const days = forecast.days.slice(1, 1 + DAYS);
+  if (portrait)
+    return (
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          borderTop: `${RULE}px solid #000`,
+          marginTop: 8,
+        }}
+      >
+        {days.map((day, i) => (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              height: DAY_ROW,
+              borderBottom: "1px solid #000",
+            }}
+          >
+            <div style={{ display: "flex", width: 120 }}>
+              <Text size={21} bold>
+                {name(day.date, i)}
+              </Text>
+            </div>
+            <WeatherIcon code={day.code} size={32} />
+            <div style={{ display: "flex", gap: 8, marginLeft: 16, width: 90 }}>
+              <Text size={21} bold>
+                {degrees(day.max)}
+              </Text>
+              <Text size={21} gray>
+                {degrees(day.min)}
+              </Text>
+            </div>
+            <div style={{ display: "flex", flex: 1, justifyContent: "flex-end" }}>
+              <Text size={16}>{precipitationText(day.precipitation, day.snowfall)}</Text>
+            </div>
+          </div>
+        ))}
+      </div>
+    );
   return (
     // Under a rule like the header's, apart from the hours above
     <div
       style={{ display: "flex", borderTop: `${RULE}px solid #000`, marginTop: 8, paddingTop: 8 }}
     >
-      {forecast.days.slice(1, 1 + DAYS).map((day, i) => (
+      {days.map((day, i) => (
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flex: 1 }}>
-          {/* The first "Tomorrow"; the others by name, from noon, so a day starting at a time
-              change is still that day */}
           <Text size={16} bold>
-            {i === 0 ? "Tomorrow" : weekday.format(day.date + 12 * HOUR_MS)}
+            {name(day.date, i)}
           </Text>
           <WeatherIcon code={day.code} size={44} />
           <div style={{ display: "flex", gap: 8 }}>
@@ -452,7 +538,6 @@ function Days({ forecast }: { forecast: Forecast }) {
 }
 
 export default defineScreen({
-  orientation: "landscape",
   inputs: {
     // Shown above the weather, e.g. the place's name; empty: "Weather"
     title: { type: "string", default: "" },
@@ -479,7 +564,8 @@ export default defineScreen({
 
   ttl: () => TTL_SECONDS,
 
-  view({ device, inputs, now, telemetry, data }) {
+  view({ device, size, inputs, now, telemetry, data }) {
+    const portrait = isPortraitSize(size);
     const message = !data
       ? "No location for the weather: add lat and lon to the device's location (or the top-level one) in devices.yaml"
       : !data.forecast
@@ -536,14 +622,17 @@ export default defineScreen({
               now={now}
               timeZone={device.timeZone}
               location={device.location!}
+              portrait={portrait}
             />
             <Chart
               forecast={data.forecast}
               now={now}
               timeZone={device.timeZone}
               location={device.location!}
+              width={size.width - 2 * PADDING_X}
+              portrait={portrait}
             />
-            <Days forecast={data.forecast} />
+            <Days forecast={data.forecast} portrait={portrait} />
           </div>
         )}
       </div>
