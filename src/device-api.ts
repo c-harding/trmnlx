@@ -8,7 +8,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { findDeviceByMac, serverDomain, setupEnabled, type Device } from "./config.ts";
 import { authenticateDevice, deviceToken, friendlyId } from "./device-auth.ts";
 import { renderPng } from "./render.ts";
-import { recordRotationSent } from "./rotation.ts";
+import { recordRotationSent, rotationOf, type Rotation } from "./rotation.ts";
 import { renderDeviceScreen, warmAtWindowChanges, warmDeviceScreens } from "./screen.ts";
 import { Paired } from "./screens/paired.tsx";
 import { describePress, readPress, renderForPress, specialFunctionFields } from "./button-press.ts";
@@ -84,19 +84,25 @@ deviceApi.get("/api/setup", (req, res) => {
     status: 200,
     api_key: deviceToken(device),
     friendly_id: friendlyId(device),
-    image_url: `${baseUrl(req)}/setup.png`,
+    // The right way up for how it hangs
+    image_url: `${baseUrl(req)}/setup.png?rotation=${rotationOf(device)}`,
     filename: "setup",
     message: `Paired as ${device.username}`,
   });
 });
 
-let pairedPng: Buffer | undefined;
+// By rotation
+const pairedPngs = new Map<Rotation, Buffer>();
 
 // Downloaded by the firmware right after setup, without its token, so it must be public. It shows
-// nothing about any device.
+// nothing about any device; `rotation` (0–3, see rotation.ts) turns it for how the device hangs.
 deviceApi.get("/setup.png", async (req, res) => {
-  pairedPng ??= await renderPng(Paired());
-  res.type("png").send(pairedPng);
+  const rotation = [1, 2, 3].includes(Number(req.query.rotation))
+    ? (Number(req.query.rotation) as Rotation)
+    : 0;
+  let png = pairedPngs.get(rotation);
+  if (!png) pairedPngs.set(rotation, (png = await renderPng(Paired(), { rotation })));
+  res.type("png").send(png);
 });
 
 // The shortest sleep we ask for, e.g. when a request arrives just before the screen changes

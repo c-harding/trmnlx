@@ -17,14 +17,23 @@ export const Paired = () => (
     }}
   >
     <div style={{ display: "flex", fontSize: 72, fontWeight: 700 }}>Paired</div>
-    <div style={{ display: "flex", fontSize: 32, color: "#555", marginTop: 16 }}>
+    {/* On two lines where it doesn't fit on one (in portrait) */}
+    <div
+      style={{
+        display: "flex",
+        fontSize: 32,
+        color: "#555",
+        marginTop: 16,
+        padding: "0 32px",
+        textAlign: "center",
+      }}
+    >
       The first screen follows shortly
     </div>
   </div>
 );
 
 export default defineScreen({
-  orientation: "landscape",
   /** It never changes: devices wake at their refreshRate, and the browser page doesn't refetch it. */
   ttl: () => Infinity,
   view: Paired,
