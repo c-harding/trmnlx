@@ -1,12 +1,10 @@
-// The default screen, for a device with nothing else to show: its name, its battery, and the time
-// and date in its time zone.
+// The default screen, for a device with nothing else to show: its name and battery in the header,
+// and the time and date in its time zone. Either way up: the date wraps where it doesn't fit.
 import { defineScreen } from "../define-screen.ts";
-import { batteryText } from "../telemetry.ts";
+import { Battery, Header, PADDING_X, PADDING_Y } from "../components/header.tsx";
 import { untilNextMinute } from "../time.ts";
-import { textSize } from "../components/type.ts";
 
 export default defineScreen({
-  orientation: "landscape",
   /** Valid until the displayed time changes. */
   ttl: ({ now }) => untilNextMinute(now),
 
@@ -24,19 +22,17 @@ export default defineScreen({
           width: "100%",
           height: "100%",
           boxSizing: "border-box",
-          padding: 20,
+          padding: `${PADDING_Y}px ${PADDING_X}px`,
           background: "#fff",
           color: "#000",
           fontFamily: "Noto Sans",
         }}
       >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-          <div style={{ display: "flex", fontSize: 72, fontWeight: 700 }}>{device.username}</div>
-          <div style={{ display: "flex", ...textSize(21), color: "#555", marginTop: 12 }}>
-            {batteryText(telemetry)}
-          </div>
-        </div>
-        <div style={{ display: "flex", flexDirection: "column" }}>
+        {/* The time is the screen's own: not in the header as well */}
+        <Header title={device.username}>
+          <Battery telemetry={telemetry} />
+        </Header>
+        <div style={{ display: "flex", flexDirection: "column", paddingBottom: 14 }}>
           <div style={{ display: "flex", fontSize: 120, fontWeight: 700 }}>{time}</div>
           <div style={{ display: "flex", fontSize: 36 }}>{date}</div>
         </div>

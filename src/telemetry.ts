@@ -89,18 +89,10 @@ export function batteryPercent(voltage: number) {
   return 0;
 }
 
-/** The battery line shown on screens, e.g. "Battery 3.92 V · ≈68%". */
-/** As batteryText, as two short lines: the voltage, then the charge (e.g. "3.92 V", "≈68%"). */
+/** The battery as screens show it, in two short lines: the voltage, then the charge (e.g. "3.92 V", "≈68%"). */
 export function batteryLines(telemetry: Telemetry | undefined): [string, string] {
   const voltage = telemetry?.batteryVoltage;
   if (voltage === undefined) return ["Battery", "unknown"];
   const charging = telemetry?.charging || telemetry?.usbConnected ? " · charging" : "";
   return [`${voltage.toFixed(2)} V`, `≈${batteryPercent(voltage)}%${charging}`];
-}
-
-export function batteryText(telemetry: Telemetry | undefined) {
-  const voltage = telemetry?.batteryVoltage;
-  if (voltage === undefined) return "Battery unknown";
-  const charging = telemetry?.charging || telemetry?.usbConnected ? " · charging" : "";
-  return `Battery ${voltage.toFixed(2)} V · ≈${batteryPercent(voltage)}%${charging}`;
 }
