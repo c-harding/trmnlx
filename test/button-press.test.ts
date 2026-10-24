@@ -4,6 +4,7 @@ import {
   describePress,
   readPress,
   REFRESH_FALLBACK_TTL,
+  refreshData,
   renderForPress,
   specialFunctionFields,
 } from "../src/button-press.ts";
@@ -118,4 +119,28 @@ test("a refresh now that takes too long shows the data it had, and asks again so
   } finally {
     console.error = realError;
   }
+});
+
+test("the page's Refresh loads the data again, and says whether that took too long", async () => {
+  const screen = screenWithSource();
+  await screen.render();
+  clock += 60_000;
+  assert.deepEqual(await refreshData(screen.render), { timedOut: false });
+  assert.equal(screen.loads(), 2);
+  clock += 60_000;
+  screen.slowDown();
+  const realError = console.error;
+  console.error = () => {};
+  try {
+    assert.deepEqual(await refreshData(screen.render), { timedOut: true });
+  } finally {
+    console.error = realError;
+  }
+});
+
+test("the page's Refresh gives back a render's error rather than throwing", async () => {
+  const result = await refreshData(async () => {
+    throw new Error("boom");
+  });
+  assert.ok("error" in result && result.error.message === "boom");
 });

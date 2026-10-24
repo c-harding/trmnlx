@@ -9,15 +9,19 @@ import {
   stravaApp,
   type Device,
 } from "./config.ts";
+import { REFRESH_FALLBACK_TTL, refreshData } from "./button-press.ts";
 import { deviceApi } from "./device-api.ts";
-import { streamLogs } from "./logs.ts";
+import { serverLog, streamLogs } from "./logs.ts";
 import { loginPage, logsPage, screenPage, statusText, type PlaylistStatus } from "./pages.ts";
 import {
   activePlaylist,
   choosePlaylist,
   currentEntry,
+  goHome,
   lastCheckIn,
   moveOn,
+  moveToFirst,
+  nextPlaylist,
 } from "./device-state.ts";
 import type { MapView } from "./map-drawing.ts";
 import type { PlaylistEntry } from "./playlists.ts";
@@ -115,19 +119,38 @@ function playlistStatus(device: Device): PlaylistStatus {
   };
 }
 
-// Move the device's playlist on or back, as the device's button does; the device shows it from its next check-in
-for (const [path, step] of [
-  ["/next", 1],
-  ["/previous", -1],
+// Move the device's playlist as its buttons do (see button-press.ts); the device shows it from its
+// next check-in. Those that switch playlists also watch the new one's `when` windows.
+for (const [path, move, switches] of [
+  ["/next", (device: Device) => moveOn(device, 1), false],
+  ["/previous", (device: Device) => moveOn(device, -1), false],
+  ["/first", (device: Device) => moveToFirst(device), false],
+  ["/next-playlist", (device: Device) => nextPlaylist(device), true],
+  ["/home", (device: Device) => goHome(device), true],
 ] as const) {
   app.post(path, (req, res) => {
     const device = sessionDevice(req);
     if (!device) return res.redirect(303, "/login");
-    moveOn(device, step);
+    move(device);
     warmDeviceScreens(device);
+    if (switches) warmAtWindowChanges(device);
     res.redirect(303, "/");
   });
 }
+
+// Devices whose last Refresh took too long, by MAC: their preview asks again soon, once
+const refreshesPending = new Set<string>();
+
+// Load the current entry's data again, as "refresh now" on the device's third button does: the page
+// and the device's next check-in show it. A failure goes to the device's logs, and back to the page.
+app.post("/refresh", async (req, res) => {
+  const device = sessionDevice(req);
+  if (!device) return res.redirect(303, "/login");
+  const result = await refreshData(() => renderDeviceScreen(device));
+  if ("error" in result) serverLog(device, "error", `Refresh failed: ${result.error.message}`);
+  else if (result.timedOut) refreshesPending.add(device.mac);
+  res.redirect(303, "/");
+});
 
 // Switch the device to another of its playlists; the device shows it from its next check-in
 app.post("/playlist", express.urlencoded({ extended: false, limit: "4kb" }), (req, res) => {
@@ -150,7 +173,12 @@ app.get("/screen.png", async (req, res) => {
   warmDeviceScreens(device);
   // Before rendering too, so it describes the same entry even if another request moves on meanwhile
   const status = playlistStatus(device);
-  const { png, ttl, credits } = await renderDeviceScreen(device);
+  const rendered = await renderDeviceScreen(device);
+  const { png, credits } = rendered;
+  // After a Refresh that took too long, the new data has likely loaded by then
+  const ttl = refreshesPending.delete(device.mac)
+    ? Math.min(rendered.ttl, REFRESH_FALLBACK_TTL)
+    : rendered.ttl;
   // X-TTL tells the page's script when to fetch the next image; X-Status and X-Check-In keep its
   // text up to date (URI-encoded, as header values can't take all of Unicode)
   res

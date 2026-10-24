@@ -1,5 +1,6 @@
 import { CREDITS_SCRIPT, creditsHtml } from "./credits.ts";
 import { LOADING_MARK, loadingMarkCss } from "./loading-mark.ts";
+import { DEFAULT_PLAYLIST } from "./playlists.ts";
 import { version } from "./version.ts";
 
 const escapeHtml = (value: unknown) =>
@@ -61,8 +62,8 @@ export interface PlaylistStatus {
 /**
  * The screen page's text about the playlist, as plain text: sent with the page, and again with
  * each /screen.png (X-Status), so the page keeps up when the device checks in or another tab
- * moves the playlist. The position counts the entries that apply now, which Prev and Next move
- * through, so it can change during the day; `title` names the others, as a tooltip. The caption
+ * moves the playlist. The position counts the entries that apply now, which First, Prev and Next
+ * move through, so it can change during the day; `title` names the others, as a tooltip. The caption
  * says whether the preview is live: whether the device got this entry at its last check-in (by
  * entry, not image: the preview is rendered fresh, so its data can be newer), or when it will.
  */
@@ -91,32 +92,39 @@ export function statusText({
   // An overdue device: it's offline, or its battery is flat
   else if (checkIn && checkIn.next >= now)
     caption = `Preview (will be applied at ${formatTime(checkIn.next, now, timeZone)}):`;
-  // Prev and Next only with something to move to
+  // First, Prev and Next only with something to move to
   return { playlist, showing, title, caption, canMove: index >= 0 && count > 1 };
 }
 
 /**
- * The choice of playlist: when there's another to switch to. Before one is chosen, a device
- * without its own `playlist` shows the default screen, which isn't a choice of its own.
+ * The choice of playlist: when there's another to switch to, with Next playlist and Home as the
+ * device's first button has them. A device without its own `playlist` shows the default screen
+ * before one is chosen, and after Home, which isn't a choice of its own: a disabled "none" option,
+ * there also while another playlist shows, so another tab's Home can select it.
  */
 export function playlistChoice({
   playlist,
   choices,
 }: Pick<PlaylistStatus, "playlist" | "choices">) {
+  // Without its own, Home goes back to the default screen: somewhere else to go
+  const own = choices.includes(DEFAULT_PLAYLIST);
+  if (choices.length < (own ? 2 : 1)) return "";
   const offered = choices.includes(playlist);
-  if (choices.length < (offered ? 2 : 1)) return "";
-  const none = offered ? "" : `<option value="" selected disabled>none (default screen)</option>`;
+  const none = own
+    ? ""
+    : `<option value=""${offered ? "" : " selected"} disabled>none (default screen)</option>`;
   const options = choices.map(
     (choice) =>
       `<option value="${escapeHtml(choice)}"${choice === playlist ? " selected" : ""}>${escapeHtml(choice)}</option>`,
   );
-  return `<form method="post" action="/playlist"><p><label>Playlist <select name="name" id="playlist">${none}${options.join("")}</select></label> <noscript><button>Switch</button></noscript></p></form>\n`;
+  return `<form method="post" action="/playlist"><p><label>Playlist <select name="name" id="playlist">${none}${options.join("")}</select></label> <noscript><button>Switch</button></noscript> <button formaction="/next-playlist">Next playlist</button> <button formaction="/home">Home</button></p></form>\n`;
 }
 
 export const screenPage = (name: string, status: PlaylistStatus) => {
   const { showing, title, caption, canMove } = statusText(status);
-  // The buttons show when there's something to move to, which can change with the time and the playlist
-  const playlist = `<form method="post" action="/next"><p><span id="showing" title="${escapeHtml(title)}">${escapeHtml(showing)}</span> <span id="moves"${canMove ? "" : " hidden"}><button formaction="/previous">Prev</button> <button>Next</button></span></p></form>`;
+  // The moves show when there's something to move to, which can change with the time and the
+  // playlist; Refresh always
+  const playlist = `<form method="post" action="/next"><p><span id="showing" title="${escapeHtml(title)}">${escapeHtml(showing)}</span> <span id="moves"${canMove ? "" : " hidden"}><button formaction="/first">First</button> <button formaction="/previous">Prev</button> <button>Next</button></span> <button formaction="/refresh">Refresh</button></p></form>`;
   return page(
     `TRMNLx: ${name}`,
     `${playlistChoice(status)}${playlist}
@@ -176,7 +184,7 @@ async function refresh() {
       const status = res.headers.get("X-Status");
       if (status) {
         const { playlist, showing, title, caption, canMove } = JSON.parse(decodeURIComponent(status));
-        // Another tab may have switched it (to one not offered here: the "none" option)
+        // Another tab may have switched it (to the default screen, not offered: the "none" option)
         if (choice) choice.value = [...choice.options].some((option) => option.value === playlist) ? playlist : "";
         document.getElementById("showing").textContent = showing;
         document.getElementById("showing").title = title;

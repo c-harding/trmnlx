@@ -81,7 +81,7 @@ test("a playlist can be chosen when there's another to switch to", () => {
   assert.equal(playlistChoice({ playlist: "default", choices: ["default"] }), "");
   assert.equal(
     playlistChoice({ playlist: "travel", choices: ["default", "travel", "<maps>"] }),
-    '<form method="post" action="/playlist"><p><label>Playlist <select name="name" id="playlist"><option value="default">default</option><option value="travel" selected>travel</option><option value="&#60;maps&#62;">&#60;maps&#62;</option></select></label> <noscript><button>Switch</button></noscript></p></form>\n',
+    '<form method="post" action="/playlist"><p><label>Playlist <select name="name" id="playlist"><option value="default">default</option><option value="travel" selected>travel</option><option value="&#60;maps&#62;">&#60;maps&#62;</option></select></label> <noscript><button>Switch</button></noscript> <button formaction="/next-playlist">Next playlist</button> <button formaction="/home">Home</button></p></form>\n',
   );
   // Without a playlist of its own, it shows the default screen until one is chosen, even if there's only one
   const before = playlistChoice({ playlist: "default", choices: ["travel"] });
@@ -89,12 +89,34 @@ test("a playlist can be chosen when there's another to switch to", () => {
     before,
     /<option value="" selected disabled>none \(default screen\)<\/option><option value="travel">travel<\/option>/,
   );
-  assert.equal(playlistChoice({ playlist: "travel", choices: ["travel"] }), "");
+});
+
+test("without a playlist of its own, Home can always go back to the default screen", () => {
+  // Its only other playlist chosen: still the choice, for Home
+  const after = playlistChoice({ playlist: "travel", choices: ["travel"] });
+  assert.match(
+    after,
+    /<option value="" disabled>none \(default screen\)<\/option><option value="travel" selected>travel<\/option>/,
+  );
+  assert.match(after, /<button formaction="\/home">Home<\/button>/);
+  // With its own, the "none" option isn't there, as nothing is ever unchosen
+  assert.doesNotMatch(
+    playlistChoice({ playlist: "travel", choices: ["default", "travel"] }),
+    /none \(default screen\)/,
+  );
 });
 
 test("Prev and Next are on the page even when there's nothing to move to, for a switch from another tab", () => {
   const html = screenPage("kitchen", { ...status, count: 1, position: 1, checkIn: undefined });
   assert.match(html, /<span id="moves" hidden>/);
+});
+
+test("the page has the device's buttons' moves: First, Prev, Next, and Refresh outside them", () => {
+  const html = screenPage("kitchen", { ...status, checkIn: undefined });
+  assert.match(
+    html,
+    /<span id="moves"><button formaction="\/first">First<\/button> <button formaction="\/previous">Prev<\/button> <button>Next<\/button><\/span> <button formaction="\/refresh">Refresh<\/button>/,
+  );
 });
 
 test("credits are linked under the preview, escaped", () => {

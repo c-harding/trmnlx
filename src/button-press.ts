@@ -56,6 +56,21 @@ export async function renderForPress<T extends { ttl: number }>(
 }
 
 /**
+ * Renders with the data loaded again, for the screen page's Refresh: whether that took too long (so
+ * the preview asks again within REFRESH_FALLBACK_TTL), or the error if it failed.
+ */
+export async function refreshData(
+  render: () => Promise<unknown>,
+): Promise<{ timedOut: boolean } | { error: Error }> {
+  try {
+    const { timedOut } = await withFreshData(render);
+    return { timedOut };
+  } catch (error) {
+    return { error: error instanceof Error ? error : new Error(String(error)) };
+  }
+}
+
+/**
  * The response's special function fields: the function saved for the next hold, and, answering a
  * hold (whatever it does), its name again, or the firmware ignores the response and draws nothing.
  */
