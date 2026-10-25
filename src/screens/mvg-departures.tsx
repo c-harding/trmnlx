@@ -1,7 +1,7 @@
 // Departures from a station in Munich, from MVG: with MVG's notes ("Fährt nur bis …") and pinned
 // connections. The departures screen shows departures anywhere, from Transitous.
 import { DepartureBoard } from "../components/departures.tsx";
-import { isShown, parseHideRule, parsePin } from "../departure-rules.ts";
+import { isShown, parseHideRule, parsePin, ruleProblems } from "../departure-rules.ts";
 import { defineScreen } from "../define-screen.ts";
 import { loadConnections, loadDepartures } from "../sources/mvg.ts";
 import { untilNextMinute } from "../time.ts";
@@ -32,6 +32,8 @@ export default defineScreen({
   // In the browser's lists, e.g. "mvg-departures: Marienplatz"
   label: ({ inputs }) => inputs.station,
 
+  problems: ({ inputs }) => ruleProblems(inputs.hide, inputs.pinned),
+
   dependencies: {
     departures: [loadDepartures, { station: ({ inputs }) => inputs.station }],
     // One route search per pinned connection
@@ -39,14 +41,16 @@ export default defineScreen({
       loadConnections,
       ({ inputs }) =>
         inputs.pinned
-          .map(parsePin)
+          .map((text) => parsePin(text))
           .filter((pin) => pin !== undefined)
           .map((pin) => ({ station: inputs.station, target: pin.target, types: pin.types })),
     ],
   },
 
   prepare: ({ inputs, dependencies: { departures, pins } }) => {
-    const rules = inputs.hide.map(parseHideRule).filter((rule) => rule !== undefined);
+    const rules = inputs.hide
+      .map((text) => parseHideRule(text))
+      .filter((rule) => rule !== undefined);
     return {
       // `departures` stays complete: pinned connections are looked up in it
       ...departures,

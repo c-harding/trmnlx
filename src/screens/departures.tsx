@@ -1,7 +1,7 @@
 // Departures from a stop anywhere Transitous has data. In Munich, mvg-departures has MVG's notes
 // ("Fährt nur bis …") and pinned connections.
 import { DepartureBoard } from "../components/departures.tsx";
-import { isShown, parseHideRule } from "../departure-rules.ts";
+import { isShown, parseHideRule, ruleProblems } from "../departure-rules.ts";
 import { defineScreen } from "../define-screen.ts";
 import { loadDepartures, TRANSITOUS_CREDITS } from "../sources/transitous.ts";
 import { untilNextMinute } from "../time.ts";
@@ -25,12 +25,16 @@ export default defineScreen({
   // In the browser's lists, e.g. "departures: Innsbruck Hbf"
   label: ({ inputs }) => inputs.station,
 
+  problems: ({ inputs }) => ruleProblems(inputs.hide),
+
   dependencies: {
     departures: [loadDepartures, { station: ({ inputs }) => inputs.station }],
   },
 
   prepare: ({ inputs, dependencies: { departures } }) => {
-    const rules = inputs.hide.map(parseHideRule).filter((rule) => rule !== undefined);
+    const rules = inputs.hide
+      .map((text) => parseHideRule(text))
+      .filter((rule) => rule !== undefined);
     return { ...departures, shown: (departures.departures ?? []).filter((d) => isShown(rules, d)) };
   },
 

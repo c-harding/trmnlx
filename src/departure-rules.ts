@@ -19,7 +19,8 @@ export interface HideRule {
   destination: string | undefined;
 }
 
-export const parseHideRule = (text: string): HideRule | undefined => {
+/** A hide rule from its text, or undefined if it isn't one (said why in `problems` if given). */
+export const parseHideRule = (text: string, problems: string[] = []): HideRule | undefined => {
   const marker = /^(?:show\s+|!)/i.exec(text.trim())?.[0];
   const show = marker !== undefined;
   const [departure, ...arrow] = text
@@ -29,8 +30,8 @@ export const parseHideRule = (text: string): HideRule | undefined => {
   const [types, line, ...extra] = departure.trim().split(/\s+/).filter(Boolean);
   const destination = arrow.join("->").trim();
   if ((!types && !destination) || extra.length > 0 || (arrow.length > 0 && !destination)) {
-    console.error(
-      `Ignoring hide rule ${JSON.stringify(text)}: expected "<types> [line] [-> <destination>]"`,
+    problems.push(
+      `ignoring hide rule ${JSON.stringify(text)}: expected "<types> [line] [-> <destination>]"`,
     );
     return undefined;
   }
@@ -45,17 +46,32 @@ export const parseHideRule = (text: string): HideRule | undefined => {
 /**
  * A pinned connection, as "<types> -> <station>": the next direct one of those types (the source's
  * own, separated by "|": "SBAHN|UBAHN -> Ostbahnhof") there, of any type without them
- * ("-> Ostbahnhof", `types` empty). Undefined, and logged, without an arrow and a station.
+ * ("-> Ostbahnhof", `types` empty). Undefined without an arrow and a station (said why in
+ * `problems` if given).
  */
-export const parsePin = (text: string): { types: string[]; target: string } | undefined => {
+export const parsePin = (
+  text: string,
+  problems: string[] = [],
+): { types: string[]; target: string } | undefined => {
   const [types, ...arrow] = text.trim().split("->");
   const target = arrow.join("->").trim();
   if (arrow.length === 0 || !target || /\s/.test(types.trim())) {
-    console.error(`Ignoring pin ${JSON.stringify(text)}: expected "<types> -> <station>"`);
+    problems.push(`ignoring pin ${JSON.stringify(text)}: expected "<types> -> <station>"`);
     return undefined;
   }
   return { types: types.trim().toUpperCase().split("|").filter(Boolean), target };
 };
+
+/**
+ * What's wrong with a departures screen's `hide` and `pinned` inputs: the rules and pins that are
+ * ignored, and why. Given when devices.yaml is read (see `problems` in define-screen.ts).
+ */
+export function ruleProblems(hide: string[], pinned: string[] = []) {
+  const problems: string[] = [];
+  for (const text of hide) parseHideRule(text, problems);
+  for (const text of pinned) parsePin(text, problems);
+  return problems;
+}
 
 const sameText = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 

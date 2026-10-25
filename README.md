@@ -220,7 +220,7 @@ A device wakes when its screen changes (every minute for departures), so a `when
 
 ### Checks
 
-The server checks the file at startup (required fields, unique usernames and MACs, valid time zones, existing playlists and `defaultScreen`, playlists that don't include each other, inputs, `location`, `duration`, and `when`: a syntax error, `PH`/`SH` without a `location`, or sunrise and the like without its `lat` and `lon`) and refuses to start if it's wrong. A playlist entry with an unknown screen is left out with a warning instead (see [Playlists](ARCHITECTURE.md#playlists)), which `scripts/deploy` shows with its config check.
+The server checks the file at startup (required fields, unique usernames and MACs, valid time zones, existing playlists and `defaultScreen`, playlists that don't include each other, inputs, `location`, `duration`, and `when`: a syntax error, `PH`/`SH` without a `location`, or sunrise and the like without its `lat` and `lon`) and refuses to start if it's wrong. A playlist entry with an unknown screen is left out with a warning instead (see [Playlists](ARCHITECTURE.md#playlists)), which `scripts/deploy` shows with its config check, and so are inputs a screen works around, such as a journeys route that doesn't parse or a departure board's invalid hide rule.
 
 ### Environment variables
 
@@ -260,7 +260,7 @@ MVG's transport types: `UBAHN`, `SBAHN`, `TRAM`, `BUS`, `REGIONAL_BUS`, `BAHN`.
 - `SBAHN|UBAHN -> Ostbahnhof`: either
 - `-> Ostbahnhof`: any type
 
-A pin without the arrow is ignored, with an error in the log.
+A pin without the arrow is ignored, with a warning in the log when the server starts.
 
 **Hide rules**, one per line, as `<types> [line] [-> <destination>]`; the last rule matching a departure decides, and without one it's shown. Lines and destinations are compared ignoring case.
 
