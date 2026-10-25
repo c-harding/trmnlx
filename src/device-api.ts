@@ -8,7 +8,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { findDeviceByMac, serverDomain, setupEnabled, type Device } from "./config.ts";
 import { authenticateDevice, deviceToken, friendlyId } from "./device-auth.ts";
 import { renderPng } from "./render.ts";
-import { recordRotationSent, rotationOf, type Rotation } from "./rotation.ts";
+import { recordRotationSent, rotationOf, turnedSinceCheckIn, type Rotation } from "./rotation.ts";
 import { renderDeviceScreen, warmAtWindowChanges, warmDeviceScreens } from "./screen.ts";
 import { Paired } from "./screens/paired.tsx";
 import { describePress, readPress, renderForPress, specialFunctionFields } from "./button-press.ts";
@@ -125,7 +125,11 @@ deviceApi.get("/api/display", requireDevice, async (req, res: DeviceResponse) =>
   recordTelemetry(device, req);
   // A button press: by default a click moves to the next playlist entry, a hold back to the previous
   const press = readPress((name) => req.get(name));
-  if (press) pressButton(device, press.action, req.get("Wake-Time"));
+  // Turned on the screen page since the last check-in: Next or Back first shows it the new way up
+  if (press)
+    pressButton(device, press.action, req.get("Wake-Time"), new Date(), {
+      turned: turnedSinceCheckIn(device),
+    });
   // Another playlist's `when` windows, as after a switch on the screen page
   if (press?.action === "nextPlaylist" || press?.action === "home") warmAtWindowChanges(device);
   let rendered;

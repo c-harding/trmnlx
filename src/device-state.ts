@@ -467,10 +467,11 @@ export function buttonAction(
 const RETRY_WINDOW_MS = 2 * 60 * 1000;
 
 /**
- * Carries out a button press (see buttonAction). Moving on or back is from the entry the device
- * shows: if the screen page changed the entry since the device's last check-in, a short press shows
- * the entry chosen there, and going back is from the entry on the device. Once per wake: retries
- * repeat the press's headers. `wake` is the Wake-Time header (how long the device's previous wake
+ * Carries out a button press (see buttonAction). Moving on or back first catches up: if the device
+ * hasn't picked up a change since its last check-in (an entry chosen on the screen page, a duration
+ * or window that ended, or a turn on the screen page: `turned`, see rotation.ts), it shows what
+ * changed rather than moving; otherwise it moves from its entry. Once per wake: retries repeat the
+ * press's headers. `wake` is the Wake-Time header (how long the device's previous wake
  * took, in ms), the same in a wake's retries but almost never in two wakes; without it, every
  * request counts. `refresh` doesn't move: the caller reloads the data.
  */
@@ -479,6 +480,7 @@ export function pressButton(
   action: ButtonAction,
   wake: string | undefined,
   at = new Date(),
+  { turned = false } = {},
 ) {
   const state = stateOf(device);
   const last = state.press;
@@ -486,9 +488,9 @@ export function pressButton(
   if (wake) state.press = { wake, at };
   switch (action) {
     case "next":
-      return moveFromShown(device, 1, at);
+      return moveFromShown(device, 1, at, turned);
     case "back":
-      return moveFromShown(device, -1, at);
+      return moveFromShown(device, -1, at, turned);
     case "nextPlaylist":
       return nextPlaylist(device, at);
     case "home":
@@ -500,20 +502,18 @@ export function pressButton(
   }
 }
 
-/** Moves the playlist on (1) or back (-1) for a press, from the entry the device shows. */
-function moveFromShown(device: PlaylistDevice, step: number, at: Date) {
-  const state = stateOf(device);
-  const shown = state.checkIn?.shown;
+/**
+ * Moves the playlist on (1) or back (-1) for a press, from the entry the device shows, unless it
+ * hasn't picked up a change yet (see pressButton).
+ */
+function moveFromShown(device: PlaylistDevice, step: number, at: Date, turned = false) {
+  const shown = stateOf(device).checkIn?.shown;
   const chosen = currentEntry(device, at).index;
-  if (shown === undefined || chosen < 0 || shown === chosen || (shown < 0 && step < 0))
+  if (shown === undefined || chosen < 0 || (shown === chosen && !turned))
     return moveOn(device, step, at);
-  // A change the device hasn't picked up yet (from the screen page, or a duration or window that
-  // ended): a short press shows that entry, going back is from the device's; either gets its full
-  // duration
-  // (From the default screen, a short press shows the entry that started applying since)
-  const back =
-    step < 0 ? stepApplying(device, shown, -1, evaluate(device, at).applying) : undefined;
-  moveTo(device, back ?? { index: chosen }, at);
+  // A change the device hasn't picked up: the entry now current (from the default screen, the one
+  // that started applying since), the new way up if it was turned, with its full duration
+  moveTo(device, { index: chosen }, at);
 }
 
 /** Records a check-in (/api/display): the refresh_rate the device was sent, and the index of its entry. */

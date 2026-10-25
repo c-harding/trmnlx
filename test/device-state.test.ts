@@ -122,6 +122,23 @@ test("a press moves the playlist once, though the firmware retries the request",
   assert.equal(currentEntry(d).index, 1);
 });
 
+test("Next or Back after the screen page turned the device show its entry the new way up", () => {
+  const d = device("AA:00:00:00:00:F0", ["a", "b", "c"]);
+  moveOn(d, 1);
+  recordCheckIn(d, 300, 1);
+  // Next or back shows b again rather than moving
+  pressButton(d, "next", "1", new Date(), { turned: true });
+  assert.equal(currentEntry(d).entry.screen, "b");
+  pressButton(d, "back", "2", new Date(), { turned: true });
+  assert.equal(currentEntry(d).entry.screen, "b");
+  // Not turned: they move as usual
+  pressButton(d, "next", "3");
+  assert.equal(currentEntry(d).entry.screen, "c");
+  recordCheckIn(d, 300, 2);
+  pressButton(d, "back", "4");
+  assert.equal(currentEntry(d).entry.screen, "b");
+});
+
 test("a press after Next on the screen page shows the entry chosen there", () => {
   const d = device("AA:00:00:00:00:06", ["a", "b", "c", "d"]);
   recordCheckIn(d, 300, 0);
@@ -134,13 +151,13 @@ test("a press after Next on the screen page shows the entry chosen there", () =>
   pressButton(d, "next", "2");
   assert.equal(currentEntry(d).entry.screen, "d");
   recordCheckIn(d, 300, 3);
-  // Going back is from the entry the device shows (d), not the one chosen on the page (a)
+  // Back catches up as well: a, as chosen on the page, rather than c, before the device's d
   moveOn(d, 1);
   pressButton(d, "back", "3");
-  assert.equal(currentEntry(d).entry.screen, "c");
+  assert.equal(currentEntry(d).entry.screen, "a");
 });
 
-test("a press: a retry after the page's choice stays put, back from the device's entry, no check-in yet", () => {
+test("a press: a retry after the page's choice stays put, back moves once caught up, no check-in yet", () => {
   const d = device("AA:00:00:00:00:07", ["a", "b", "c", "d"]);
   // No check-in recorded: a press moves from the current entry
   pressButton(d, "next", "1");
@@ -152,9 +169,10 @@ test("a press: a retry after the page's choice stays put, back from the device's
   pressButton(d, "next", "2");
   pressButton(d, "next", "2");
   assert.equal(currentEntry(d).entry.screen, "d");
-  // Back is from b, the device's entry
+  // Once the device shows d, back moves from it
+  recordCheckIn(d, 300, 3);
   pressButton(d, "back", "3");
-  assert.equal(currentEntry(d).entry.screen, "a");
+  assert.equal(currentEntry(d).entry.screen, "c");
 });
 
 // A playlist whose entries have durations (s), or none for undefined
