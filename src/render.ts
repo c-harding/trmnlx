@@ -63,7 +63,9 @@ const opentypeFont = (font: Font) => {
 /**
  * How wide `text` is drawn in `family` at `size` px (and `weight`), in px: each character from the
  * first font that has it, the family's, then the others in the order Satori falls back to them. E.g.
- * to place a label by its width. Without kerning, which the pixel fonts don't have.
+ * to place a label by its width. Kerned, as Satori draws it: each run of characters from one font
+ * measured together (the fonts kern pairs such as "To", none across a change of font or with a space).
+ * A character no font has counts for nothing, though Satori draws a box for it.
  */
 export function textWidth(text: string, family: string, size: number, weight: FontWeight = 400) {
   const candidates = [
@@ -71,10 +73,18 @@ export function textWidth(text: string, family: string, size: number, weight: Fo
     ...fonts.filter((font) => font.name !== family && font.weight === weight),
   ];
   let width = 0;
+  let run = "";
+  let runFont: Font | undefined;
   for (const char of text) {
     const font = candidates.find((candidate) => opentypeFont(candidate).charToGlyphIndex(char) > 0);
-    if (font) width += opentypeFont(font).getAdvanceWidth(char, size);
+    if (font !== runFont) {
+      if (runFont) width += opentypeFont(runFont).getAdvanceWidth(run, size);
+      run = "";
+      runFont = font;
+    }
+    run += char;
   }
+  if (runFont) width += opentypeFont(runFont).getAdvanceWidth(run, size);
   return width;
 }
 
