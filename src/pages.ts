@@ -160,20 +160,21 @@ ${rotationChoice(rotation)}<p id="caption">${escapeHtml(caption)}</p>
 html { height: 100%; }
 body { height: 100%; margin: 0; padding: 8px; box-sizing: border-box; display: flex; flex-direction: column; gap: 1em; }
 p { margin: 0; }
-.preview-area { --w: ${width}; --h: ${height}; flex: 0 1 min(var(--h) * 1px + 2px, (100vw - 16px) * var(--h) / var(--w)); min-height: 0; container-type: size; }
+.preview-area { --w: ${width}; --h: ${height}; flex: 0 1 calc(min(var(--h) * 1px, (100vw - 18px) * var(--h) / var(--w)) + 2px); min-height: 0; container-type: size; }
 /* At the bottom of the window, or of the page once it scrolls */
 .footer { margin-top: auto; }
 /* The preview fits that space, keeping its image's shape (--w × --h: 5:3, or 3:5 in portrait; from the device's rotation
    until the first image loads), shrunk and never enlarged (at most its image's size inside its
-   border), white like the screen, its space kept while it loads; a click toggles its actual size, with the page
+   border: the image's own shape is its content box's, so the border can't stretch it), white like the screen, its
+   space kept while it loads; a click toggles its actual size, with the page
    scrolling. While the next image loads, it shows TRMNL's mark (see loading-mark.ts) */
-#preview { display: grid; grid-template: 1fr / 1fr; width: min(var(--w) * 1px + 2px, 100cqw, 100cqh * var(--w) / var(--h)); aspect-ratio: var(--w) / var(--h); box-sizing: border-box; border: 1px solid; background: #fff; cursor: zoom-in; }
+#preview { display: grid; grid-template: 1fr / 1fr; width: min(var(--w) * 1px, 100cqw - 2px, (100cqh - 2px) * var(--w) / var(--h)); aspect-ratio: var(--w) / var(--h); box-sizing: content-box; border: 1px solid; background: #fff; cursor: zoom-in; }
 #preview img { display: block; width: 100%; height: 100%; }
 /* Before the first image (no src yet): nothing, rather than the browser's broken-image icon */
 #preview img:not([src]) { visibility: hidden; }
 body.actual-size { height: auto; min-height: 100%; }
 body.actual-size .preview-area { flex: none; container-type: normal; }
-body.actual-size #preview { width: calc(var(--w) * 1px + 2px); cursor: zoom-out; }
+body.actual-size #preview { width: calc(var(--w) * 1px); cursor: zoom-out; }
 ${loadingMarkCss("#preview")}
 </style>
 <div class="preview-area" id="preview-area"><div id="preview"><img id="screen" width="${width}" height="${height}" alt="Screen for ${escapeHtml(name)}">${LOADING_MARK}</div></div>

@@ -137,12 +137,13 @@ body { display: flex; flex-direction: column; }
 <div id="bar"><p><button form="form" id="load-button" class="changed"><span class="load">Load</span><span class="reload">Reload</span></button> <span id="info"></span></p><p id="problems" hidden></p></div>
 <style>
 /* The preview, white like the screen, as big as fits the area's width and height, keeping 5:3, at
-   most its native size; a click toggles the native size (the area then scrolls). margin-top: auto
+   most its native size (its content box keeps the image's shape, so the border can't stretch it); a click toggles
+   the native size (the area then scrolls). margin-top: auto
    puts it at the bottom, like align-items: flex-end, but when it's too high for the area (at native
    size) the margin becomes 0 and it overflows downwards, where it can be scrolled to, rather than
    upwards out of reach. While a render runs, it shows TRMNL's mark (see loading-mark.ts) */
-#preview { display: grid; grid-template: 1fr / 1fr; flex: none; margin-top: auto; width: min(var(--w) * 1px + 2px, 100cqw, 100cqh * var(--w) / var(--h)); aspect-ratio: var(--w) / var(--h); box-sizing: border-box; border: 1px solid; background: #fff; cursor: zoom-in; }
-#preview.native { width: calc(var(--w) * 1px + 2px); cursor: zoom-out; }
+#preview { display: grid; grid-template: 1fr / 1fr; flex: none; margin-top: auto; width: min(var(--w) * 1px, 100cqw - 2px, (100cqh - 2px) * var(--w) / var(--h)); aspect-ratio: var(--w) / var(--h); box-sizing: content-box; border: 1px solid; background: #fff; cursor: zoom-in; }
+#preview.native { width: calc(var(--w) * 1px); cursor: zoom-out; }
 #preview img { display: block; width: 100%; height: 100%; }
 /* Before the first image (no src yet): nothing, rather than the browser's broken-image icon */
 #preview img:not([src]) { visibility: hidden; }
