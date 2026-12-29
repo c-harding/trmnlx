@@ -1,6 +1,7 @@
 // The header the screens share: a bold title over a rule, with anything else on the right (e.g.
 // battery and clock). Not in src/screens/, where every file is built as a screen.
 import type { JSXNode } from "satori/jsx";
+import { textWidth } from "../render.ts";
 import { batteryLines, type Telemetry } from "../telemetry.ts";
 import { formatTime } from "../time.ts";
 import { type LargeSize, plainEmoji, textSize } from "./type.ts";
@@ -85,6 +86,26 @@ export function Header(props: {
       )}
     </div>
   );
+}
+
+/**
+ * The size to draw a title at (as Header's `fittedSize`) in `room` px: 32, or the largest smaller
+ * one that fits, down to 25, where it's still cut off with "…" if need be.
+ */
+export function fittedTitleSize(title: string, room: number): LargeSize {
+  const text = plainEmoji(title);
+  const width = (size: number) => textWidth(text, "Noto Sans", size, 700);
+  const full = width(32);
+  if (full <= room) return 32;
+  const sizes = [25, 26, 27, 28, 29, 30, 31] as const;
+  const fits = (k: number) => width(sizes[k]) <= room;
+  // Straight to the size it's as much smaller than 32 px as the title is too long at 32 (text is
+  // about as wide as it's large), then up or down a pixel at a time to the largest that fits
+  const guess = Math.floor((32 * room) / full);
+  let k = Math.min(Math.max(guess - sizes[0], 0), sizes.length - 1);
+  if (fits(k)) while (k < sizes.length - 1 && fits(k + 1)) k++;
+  else while (k > 0 && !fits(k)) k--;
+  return sizes[k];
 }
 
 /** The battery, small: the voltage above the charge. */

@@ -1,16 +1,21 @@
 // A contour map: the land's shape in contour lines, with its water, without roads or railways, under
 // the place's name. Drawn once per place like the street map (see sources/map.ts, style "contours"):
 // water from OpenStreetMap data, elevations from Mapterhorn.
-import { Header, PADDING_X, PADDING_Y } from "../components/header.tsx";
+import { fittedTitleSize, Header, PADDING_X, PADDING_Y } from "../components/header.tsx";
 import { MapImage, mapViewFor, viewCredit } from "../components/map-image.tsx";
 import { textSize } from "../components/type.ts";
 import { defineScreen } from "../define-screen.ts";
 import { loadMap } from "../sources/map.ts";
+import { textWidth } from "../render.ts";
 import { TERRAIN_ATTRIBUTION_URL } from "../sources/terrain-tiles.ts";
 
 // As on the street map: the header without battery, clock or rule, the map edge to edge below it
 // (see mapViewFor). Without a zoom or span
 const DEFAULT_ZOOM = 12.5;
+
+// In the header, on the right (see view)
+const CREDITS = ["© OpenFreeMap © OpenMapTiles", "© OpenStreetMap", "Elevation: Mapterhorn"];
+const CREDITS_WIDTH = Math.max(...CREDITS.map((line) => textWidth(line, "TRMNL12", 12)));
 
 export default defineScreen({
   inputs: {
@@ -85,7 +90,15 @@ export default defineScreen({
             padding: `${PADDING_Y}px ${PADDING_X}px 0`,
           }}
         >
-          <Header title={inputs.title} rule={false}>
+          <Header
+            title={inputs.title}
+            // Smaller if long, as on the street map, e.g. "Vârful Moldoveanu" in portrait
+            fittedSize={fittedTitleSize(
+              inputs.title,
+              size.width - 2 * PADDING_X - 16 - CREDITS_WIDTH,
+            )}
+            rule={false}
+          >
             {/* As on the street map, with the elevations' source too: in three lines, as fit */}
             <div
               style={{
@@ -98,9 +111,9 @@ export default defineScreen({
                 lineHeight: 1.25,
               }}
             >
-              <span>© OpenFreeMap © OpenMapTiles</span>
-              <span>© OpenStreetMap</span>
-              <span>Elevation: Mapterhorn</span>
+              {CREDITS.map((line) => (
+                <span>{line}</span>
+              ))}
             </div>
           </Header>
         </div>
