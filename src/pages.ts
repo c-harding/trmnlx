@@ -184,7 +184,8 @@ ${creditsHtml([])}
 <script>
 // Fetches the screen, shows it, and fetches it again when its X-TTL (seconds) runs out, or soon
 // after the device's expected check-in (X-Check-In, in ms) if that's sooner, to update the text
-// from X-Status. An X-TTL of Infinity means the screen never changes: no further fetch then.
+// from X-Status. An X-TTL of Infinity means the screen never changes: no further fetch then. It
+// also fetches it whenever the device's state changes (/screen/events), e.g. at a button press.
 const img = document.getElementById("screen");
 const preview = document.getElementById("preview");
 // Each image's shape, as the device may have been turned since the page loaded (e.g. in another tab)
@@ -198,7 +199,14 @@ preview.addEventListener("click", () => document.body.classList.toggle("actual-s
 const choice = document.getElementById("playlist");
 choice?.addEventListener("change", () => choice.form.submit());
 ${CREDITS_SCRIPT}
+// One fetch at a time: a change while one is under way brings one more after it
+let timer;
+let fetching = false;
+let again = false;
 async function refresh() {
+  if (fetching) return void (again = true);
+  fetching = true;
+  clearTimeout(timer);
   let delay = 30;
   preview.classList.add("loading");
   try {
@@ -231,11 +239,26 @@ async function refresh() {
   } catch {
   } finally {
     preview.classList.remove("loading");
+    fetching = false;
+  }
+  if (again) {
+    again = false;
+    return refresh();
   }
   // setTimeout treats delays beyond 2^31 - 1 ms (about 24.8 days), and Infinity, as 0
-  if (Number.isFinite(delay)) setTimeout(refresh, Math.min(delay * 1000, 2 ** 31 - 1));
+  if (Number.isFinite(delay)) timer = setTimeout(refresh, Math.min(delay * 1000, 2 ** 31 - 1));
 }
 refresh();
+// On each change, and on reconnecting (after a deploy, say) for the changes missed meanwhile. It
+// stops for good on an error response, e.g. a 401 once the session has ended: the fetches above
+// then go to the login page.
+const changes = new EventSource("/screen/events");
+let connected = false;
+changes.addEventListener("open", () => {
+  if (connected) refresh();
+  connected = true;
+});
+changes.addEventListener("message", refresh);
 </script>`,
   );
 };

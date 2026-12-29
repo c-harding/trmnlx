@@ -1,4 +1,5 @@
-// Server-Sent Events to a browser: the device's logs (see logs.ts)
+// Server-Sent Events to a browser: the device's logs (see logs.ts), and the screen page's changes
+// (see screen-events.ts)
 import type { Request, Response } from "express";
 
 // A comment line this often, as Cloudflare closes connections that stay silent for about 100 s

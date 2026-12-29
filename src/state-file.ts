@@ -135,4 +135,19 @@ export function stateChanged(device: StateDevice, section: string, save: () => u
   const file = fileFor(device);
   file?.changed("mac", () => device.mac);
   file?.changed(section, save);
+  for (const listener of watchers.get(device.username) ?? []) listener();
+}
+
+// Who is told of each device's state changes, saved or not, by username (see watchState)
+const watchers = new Map<string, Set<() => void>>();
+
+/** Calls `listener` at each change to the device's state from now on, until the returned stop. */
+export function watchState(device: StateDevice, listener: () => void) {
+  const forDevice = watchers.get(device.username) ?? new Set();
+  forDevice.add(listener);
+  watchers.set(device.username, forDevice);
+  return () => {
+    forDevice.delete(listener);
+    if (forDevice.size === 0) watchers.delete(device.username);
+  };
 }

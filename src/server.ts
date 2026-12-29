@@ -33,6 +33,7 @@ import {
   warmAtWindowChanges,
   warmDeviceScreens,
 } from "./screen.ts";
+import { streamScreenChanges } from "./screen-events.ts";
 import { loadMap, removeUnusedMaps } from "./sources/map.ts";
 import { configureStrava, savedTokenStore, stravaRoutes } from "./sources/strava.ts";
 import { checkLogin, endSession, sessionDevice, startSession } from "./session.ts";
@@ -224,6 +225,13 @@ app.get("/screen.png", async (req, res) => {
       "X-Credits": encodeURIComponent(JSON.stringify(credits)),
     })
     .send(png);
+});
+
+// When the page should fetch /screen.png again (see screen-events.ts)
+app.get("/screen/events", (req, res) => {
+  const device = sessionDevice(req);
+  if (!device) return res.status(401).type("text").send("Not logged in\n");
+  streamScreenChanges(device, req, res);
 });
 
 // The logged-in user's device's logs, live (see logs.ts)
