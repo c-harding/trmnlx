@@ -1,7 +1,8 @@
 // A screen's credits (see Credit in define-screen.ts) as links (plain text without a url) under its
-// preview in the browser: on
-// the screen page and in the dev server. Both put `<p id="credits">` under the preview and call
-// showCredits (from CREDITS_SCRIPT) with the credits of each image they show.
+// preview in the browser: on the screen page and in the dev server. Both put `<p id="credits">`
+// under the preview and call showCredits (from CREDITS_SCRIPT) with the credits of each image they
+// show. The links open in a new tab, leaving the page as it is (browsers give such links no access
+// to the page that opened them).
 import type { Credit } from "./define-screen.ts";
 
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -13,7 +14,9 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (c) => `&#${c.ch
 export const creditsHtml = (credits: Credit[]) =>
   `<p id="credits" style="min-height: 1lh">${credits
     .map(({ text, url }) =>
-      url ? `<a href="${escapeHtml(url)}">${escapeHtml(text)}</a>` : escapeHtml(text),
+      url
+        ? `<a href="${escapeHtml(url)}" target="_blank">${escapeHtml(text)}</a>`
+        : escapeHtml(text),
     )
     .join(" · ")}</p>`;
 
@@ -30,6 +33,7 @@ function showCredits(credits) {
       if (url) {
         credit = document.createElement("a");
         credit.href = url;
+        credit.target = "_blank";
         credit.textContent = text;
       }
       return i ? [" · ", credit] : [credit];

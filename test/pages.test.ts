@@ -151,11 +151,11 @@ test("the preview takes the shape of how the device hangs, which the page can tu
   assert.match(portrait, /<button name="step" value="1">Rotate right<\/button>/);
 });
 
-test("credits are linked under the preview, escaped", () => {
+test("credits are linked under the preview, in a new tab, escaped", () => {
   const credits = [{ text: "© OpenStreetMap", url: "https://www.openstreetmap.org/copyright" }];
   assert.equal(
     creditsHtml(credits),
-    '<p id="credits" style="min-height: 1lh"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></p>',
+    '<p id="credits" style="min-height: 1lh"><a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap</a></p>',
   );
   // Without any, still there, keeping its line
   assert.equal(creditsHtml([]), '<p id="credits" style="min-height: 1lh"></p>');
@@ -166,6 +166,6 @@ test("credits are linked under the preview, escaped", () => {
   );
   assert.equal(
     creditsHtml([{ text: "<b>", url: '"x' }]),
-    '<p id="credits" style="min-height: 1lh"><a href="&#34;x">&#60;b&#62;</a></p>',
+    '<p id="credits" style="min-height: 1lh"><a href="&#34;x" target="_blank">&#60;b&#62;</a></p>',
   );
 });

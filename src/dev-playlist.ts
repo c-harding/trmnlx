@@ -157,6 +157,8 @@ function showGroup(group) {
         if (url) {
           credit = document.createElement("a");
           credit.href = url;
+          // In a new tab, as on the main page (see credits.ts)
+          credit.target = "_blank";
           credit.textContent = text;
         }
         caption.append(seen.size === 0 ? " · " : ", ", credit);
