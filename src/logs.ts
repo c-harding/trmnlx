@@ -4,6 +4,7 @@
 // all of that, with no rotation).
 import type { Request, Response } from "express";
 import type { Device } from "./config.ts";
+import { eventStream } from "./event-stream.ts";
 
 export type LogLevel = "debug" | "info" | "warn" | "error" | "fatal";
 
@@ -99,27 +100,15 @@ export function firmwareLogEntries(body: unknown, now = Date.now()): LogEntry[] 
   });
 }
 
-// A comment line this often, as Cloudflare closes connections that stay silent for about 100 s
-const PING_MS = 30_000;
-
 /**
  * Streams the device's log entries to a browser as Server-Sent Events, from now until it
- * disconnects (its EventSource reconnects by itself). Each event's data is a LogEntry as JSON.
+ * disconnects. Each event's data is a LogEntry as JSON.
  */
-export function streamLogs(device: Device, req: Request, res: Response, pingMs = PING_MS) {
-  res.set({
-    "Content-Type": "text/event-stream",
-    "Cache-Control": "no-store",
-    // So a proxy passes each event on straight away
-    "X-Accel-Buffering": "no",
-  });
-  res.flushHeaders();
-  // Something to read straight away, so the page knows it's connected
-  res.write(": connected\n\n");
-  const stop = watchLogs(device, (entry) => res.write(`data: ${JSON.stringify(entry)}\n\n`));
-  const ping = setInterval(() => res.write(": ping\n\n"), pingMs);
-  req.on("close", () => {
-    stop();
-    clearInterval(ping);
-  });
+export function streamLogs(device: Device, req: Request, res: Response, pingMs?: number) {
+  eventStream(
+    req,
+    res,
+    (send) => watchLogs(device, (entry) => send(JSON.stringify(entry))),
+    pingMs,
+  );
 }
